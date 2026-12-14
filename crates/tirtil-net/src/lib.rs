@@ -11,6 +11,7 @@
 
 pub mod dosya;
 pub mod eslesme;
+pub mod olcum;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -28,6 +29,7 @@ use eslesme::{Cerceve, Oturum, ESLESME_ALPN};
 
 /// Arayüzün iroh'u doğrudan bilmesine gerek kalmasın diye dışarı açılan tipler.
 pub use dosya::{AktarimSonucu, DosyaBilgi, DosyaSonucu, Yon, DOSYA_ALPN};
+pub use olcum::{GecikmeSonucu, HizSonucu, HizYonu, OLCUM_ALPN};
 pub use eslesme::{kod_uret, RedSebebi, EN_FAZLA_DENEME, KOD_SURESI};
 pub use tirtil_files::{topla, Kaynak};
 pub use iroh::{EndpointId, SecretKey};
@@ -132,6 +134,8 @@ struct Ic {
     mdns_gorevi: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Dosya aktarımlarının durumu.
     aktarim: dosya::AktarimDurumu,
+    /// Ağ testlerinin karşılayan taraftaki kayıtları.
+    olcum: olcum::OlcumDurumu,
     /// Düğümün çalıştığı tokio ortamı: arayüz iş parçacığından çağrılan işler de burada koşar.
     calisma: tokio::runtime::Handle,
 }
@@ -163,7 +167,7 @@ impl Dugum {
         let endpoint = Endpoint::builder(presets::Minimal)
             .secret_key(anahtar)
             .relay_mode(RelayMode::Disabled)
-            .alpns(vec![ALPN.to_vec(), ESLESME_ALPN.to_vec(), DOSYA_ALPN.to_vec()])
+            .alpns(vec![ALPN.to_vec(), ESLESME_ALPN.to_vec(), DOSYA_ALPN.to_vec(), OLCUM_ALPN.to_vec()])
             .bind()
             .await
             .context("ağ soketi açılamadı")?;
@@ -180,6 +184,7 @@ impl Dugum {
                 lan_kesfi,
                 mdns_gorevi: Mutex::default(),
                 aktarim: dosya::AktarimDurumu::default(),
+                olcum: olcum::OlcumDurumu::default(),
                 calisma: tokio::runtime::Handle::current(),
             }),
         };
@@ -458,6 +463,10 @@ impl Dugum {
                     }
                     if baglanti.alpn() == DOSYA_ALPN {
                         dugum.dosya_karsila(baglanti).await;
+                        return;
+                    }
+                    if baglanti.alpn() == OLCUM_ALPN {
+                        dugum.olcum_karsila(baglanti).await;
                         return;
                     }
                     if !dugum.izinli_mi(&kimden) {

@@ -6,7 +6,8 @@ import { Tema, TusSimgesi, Panel } from "tema.slint";
 import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 import { CihazlarBolumu, CihazVeri, CihazSatiri } from "cihazlar.slint";
 import { AktarimlarBolumu, TeklifPenceresi, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir } from "aktarimlar.slint";
-export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir }
+import { AgBolumu, AgVeri, AgSatiri, AgOlcum } from "ag.slint";
+export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum }
 
 /// LED başlığın bir noktası (nokta biriminde konum).
 export struct LedNokta {
@@ -228,6 +229,9 @@ export component AnaPencere inherits Window {
             }
             AktarimlarBolumu {
                 visible: root.bolum == "dosya-gonder" || root.bolum == "aktarim-gecmisi";
+            }
+            AgBolumu {
+                visible: root.bolum == "ag-paneli" || root.bolum == "ag-testi";
             }
         }
 

@@ -9,6 +9,7 @@
 //! Arayüz ana iş parçacığında (Slint, wgpu ile çizim), ağ ise ayrı bir tokio çalışma ortamında döner.
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
 
+mod ag;
 mod aktarimlar;
 mod cihazlar;
 mod kup_menu;
@@ -78,6 +79,20 @@ thread_local! {
 
 fn aktarimlarla<R>(f: impl FnOnce(&mut aktarimlar::Aktarimlar) -> R) -> Option<R> {
     AKTARIMLAR.with(|c| c.borrow().as_ref().map(|c| f(&mut c.borrow_mut())))
+}
+
+fn agla<R>(f: impl FnOnce(&mut ag::Ag) -> R) -> Option<R> {
+    ag::AG.with(|a| a.borrow().as_ref().map(|a| f(&mut a.borrow_mut())))
+}
+
+fn ag_bolumu(bolum: &str) -> bool {
+    bolum == "ag-paneli" || bolum == "ag-testi"
+}
+
+/// Ağ panelinden bir cihazla Ağ testine geçer.
+fn teste_git(p: &AnaPencere, sahne: &kup_sahnesi::Paylasimli, id: EndpointId) {
+    kup_sahnesi::bolume_gec(p, sahne, kup_menu::Yon::Alt, 1);
+    agla(|a| a.ac(p, true, Some(id)));
 }
 
 /// Bölüm kimliği bu denetçilerden birine mi ait?
@@ -189,6 +204,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     AKTARIMLAR.with(|c| *c.borrow_mut() = Some(aktarim));
     aktarimlar_baglan(&pencere);
+    ag::Ag::kur(
+        dugum.clone(),
+        rt.handle().clone(),
+        veri_klasoru().join("ag_testleri.toml"),
+        Box::new(|| cihazlarla(|c| c.ag_ozeti()).unwrap_or((Durum::Cevrimici, false, Vec::new()))),
+        Box::new(|| aktarimlarla(|a| a.ozet()).unwrap_or((0, 0.0))),
+    );
+    {
+        let v = pencere.global::<AgVeri>();
+        let z = pencere.as_weak();
+        v.on_satir_tikla(move |i| {
+            if let Some(p) = z.upgrade() {
+                agla(|a| a.satir_tikla(&p, i.max(0) as usize));
+            }
+        });
+        let z = pencere.as_weak();
+        let sahne = sahne.clone();
+        v.on_eylem_tikla(move |i| {
+            let Some(p) = z.upgrade() else { return };
+            if let Some(ag::Sonuc::TesteGit(id)) = agla(|a| a.eylem_tikla(&p, i.max(0) as usize)) {
+                teste_git(&p, &sahne, id);
+            }
+        });
+    }
 
     pencere.set_sohbet(format!("Tırtıl'a hoş geldin, {benim_adim}.").into());
     let kendi_id = dugum.id().fmt_short().to_string();
@@ -314,6 +353,17 @@ fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, me
     if aktarimda && aktarimlarla(|a| a.tus(&p, metin)).unwrap_or(false) {
         return;
     }
+    let agda = p.get_ekran() == 2 && ag_bolumu(&onceki_bolum) && !p.get_acilis_acik();
+    if agda {
+        match agla(|a| a.tus(&p, metin)) {
+            Some(ag::Sonuc::Islendi) => return,
+            Some(ag::Sonuc::TesteGit(id)) => {
+                teste_git(&p, sahne, id);
+                return;
+            }
+            Some(ag::Sonuc::MenuyeDon) | None => {}
+        }
+    }
     let bolumde = p.get_ekran() == 2 && onceki_bolum == "cihazlar" && !p.get_acilis_acik();
     if bolumde {
         match cihazlarla(|c| c.tus(&p, metin)) {
@@ -334,6 +384,9 @@ fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, me
     let bolum = p.get_bolum();
     if p.get_ekran() == 2 && aktarim_bolumu(&bolum) && (!aktarimda || bolum != onceki_bolum) {
         aktarimlarla(|a| a.ac(&p, bolum == "aktarim-gecmisi"));
+    }
+    if p.get_ekran() == 2 && ag_bolumu(&bolum) && (!agda || bolum != onceki_bolum) {
+        agla(|a| a.ac(&p, bolum == "ag-testi", None));
     }
 }
 

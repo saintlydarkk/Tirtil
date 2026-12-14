@@ -532,6 +532,12 @@ impl Aktarimlar {
         self.zamanlayici_gerekirse_kur();
     }
 
+    /// Ağ paneli için: süren aktarım sayısı ve anlık toplam hız (bayt/sn).
+    pub fn ozet(&self) -> (usize, f64) {
+        let suren: Vec<&Aktarim> = self.aktarimlar.iter().filter(|a| matches!(a.durum, Durum::Suruyor | Durum::Duraklatildi)).collect();
+        (suren.len(), suren.iter().map(|a| a.hiz()).sum())
+    }
+
     // ------------------------------------------------------------------ teklif
 
     /// Teklif penceresi açık mı (tuşlar önce ona gider).

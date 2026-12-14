@@ -174,6 +174,27 @@ impl Cihazlar {
         v
     }
 
+    /// Ağ paneli için: kendi durumun, cihaz bulma açık mı ve bilinen bütün cihazlar
+    /// (kimlik, ad, eşleşmiş mi, çevrimiçi mi, engelli mi).
+    pub fn ag_ozeti(&self) -> crate::ag::AgOzeti {
+        let mut v: Vec<_> = self
+            .rehber
+            .kisiler
+            .iter()
+            .filter_map(|k| {
+                let id = k.id.parse::<EndpointId>().ok()?;
+                let cevrimici = !k.engelli && self.kisi_durumu(&id) != Durum::Cevrimdisi;
+                Some((id, k.gorunen_ad().to_string(), true, cevrimici, k.engelli))
+            })
+            .collect();
+        for id in self.yakindakiler.keys() {
+            if self.rehber.bul(&id.to_string()).is_none() {
+                v.push((*id, self.yakin_adi(id), false, true, false));
+            }
+        }
+        (self.kendi, self.lan_kesfi, v)
+    }
+
     fn kisi_durumu(&self, id: &EndpointId) -> Durum {
         match self.uzak_durum.get(id) {
             Some(Durum::Cevrimdisi) | Some(Durum::Gorunmez) => Durum::Cevrimdisi,

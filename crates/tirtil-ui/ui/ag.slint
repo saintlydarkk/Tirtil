@@ -1,0 +1,173 @@
+// Ağ paneli ve Ağ testi bölümleri (aynı çizim). Durum Rust tarafında (ag.rs).
+
+import { Tema, Panel } from "tema.slint";
+
+export struct AgSatiri {
+    // 0 başlık, 2 öğe, 4 bilgi
+    tur: int,
+    baslik: string,
+    alt: string,
+    // 0 yeşil, 1 sarı, 2 gri
+    durum: int,
+}
+
+export struct AgOlcum {
+    etiket: string,
+    deger: string,
+    // Çubuk doluluğu 0..1; -1: çubuk yok
+    oran: float,
+}
+
+export global AgVeri {
+    in-out property <[AgSatiri]> satirlar;
+    in-out property <int> secim;
+    in-out property <int> odak;
+    in-out property <string> detay-baslik;
+    in-out property <string> detay-bilgi;
+    in-out property <[AgOlcum]> olcumler;
+    in-out property <string> olcum-yazi;
+    in-out property <[string]> eylemler;
+    in-out property <int> eylem-secim;
+    in-out property <bool> calisiyor;
+    callback satir-tikla(int);
+    callback eylem-tikla(int);
+}
+
+export component AgBolumu inherits Rectangle {
+    HorizontalLayout {
+        padding: 24px;
+        padding-top: 70px;
+        padding-bottom: 56px;
+        spacing: 16px;
+
+        Panel {
+            width: 320px;
+            Flickable {
+                x: 10px;
+                y: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 20px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: start;
+                    for s[i] in AgVeri.satirlar : Rectangle {
+                        height: s.tur == 0 ? 30px : 40px;
+                        border-radius: 8px;
+                        background: i == AgVeri.secim ? (AgVeri.odak == 0 ? Tema.cizgi : Tema.panel-acik) : transparent;
+                        HorizontalLayout {
+                            padding-left: s.tur == 0 ? 4px : 10px;
+                            padding-right: 10px;
+                            spacing: 9px;
+                            if s.tur == 2 : VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 10px;
+                                    height: 10px;
+                                    border-radius: 3px;
+                                    background: s.durum == 0 ? Tema.cevrimici : s.durum == 1 ? Tema.uzakta : Tema.cevrimdisi;
+                                }
+                            }
+                            Text {
+                                text: s.baslik;
+                                color: s.tur == 0 || s.tur == 4 ? Tema.yazi-soluk : Tema.yazi;
+                                font-size: s.tur == 0 ? 11px : 14px;
+                                font-weight: s.tur == 0 ? 700 : 400;
+                                letter-spacing: s.tur == 0 ? 1.5px : 0px;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            if s.alt != "" : Text {
+                                text: s.alt;
+                                color: Tema.yazi-soluk;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea { clicked => { AgVeri.satir-tikla(i); } }
+                    }
+                }
+            }
+        }
+
+        Panel {
+            VerticalLayout {
+                padding: 22px;
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: AgVeri.detay-baslik;
+                    color: Tema.yazi;
+                    font-size: 22px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: AgVeri.detay-bilgi;
+                    color: Tema.yazi-soluk;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                for o in AgVeri.olcumler : HorizontalLayout {
+                    spacing: 10px;
+                    height: 24px;
+                    Text {
+                        text: o.etiket;
+                        width: 150px;
+                        color: Tema.yazi-soluk;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 10px;
+                        y: 7px;
+                        border-radius: 3px;
+                        background: o.oran >= 0 ? Tema.panel-acik : transparent;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(o.oran, 0, 1);
+                            border-radius: 3px;
+                            background: Tema.vurgu;
+                        }
+                    }
+                    Text {
+                        text: o.deger;
+                        width: 130px;
+                        color: Tema.yazi;
+                        font-size: 13px;
+                        font-weight: 700;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+                if AgVeri.olcum-yazi != "" : Text {
+                    text: AgVeri.olcum-yazi;
+                    color: Tema.yazi-soluk;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 4px; }
+                for e[i] in AgVeri.eylemler : Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    property <bool> secili: AgVeri.odak == 1 && i == AgVeri.eylem-secim;
+                    background: self.secili ? Tema.cizgi : #FFFFFF08;
+                    border-width: self.secili ? 1px : 0px;
+                    border-color: Tema.vurgu;
+                    opacity: AgVeri.calisiyor ? 0.4 : 1.0;
+                    Text {
+                        x: 14px;
+                        height: parent.height;
+                        text: (secili ? "▶ " : "   ") + e;
+                        color: secili ? Tema.yazi : Tema.yazi-soluk;
+                        font-size: 14px;
+                        font-weight: secili ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { AgVeri.eylem-tikla(i); } }
+                }
+            }
+        }
+    }
+}
