@@ -1,0 +1,16 @@
+[package]
+name = "tirtil-ses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["cikis"]
+# Hoparlöre çalma (cpal). Kapalıyken yalnızca sentez derlenir (testler, sunucu).
+cikis = ["dep:cpal"]
+
+[dependencies]
+cpal = { version = "0.18", optional = true }
+
+[dev-dependencies]
+tirtil-kup = { path = "../tirtil-kup" }

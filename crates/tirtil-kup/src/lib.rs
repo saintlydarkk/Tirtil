@@ -15,6 +15,8 @@ use wgpu::util::DeviceExt;
 
 pub use wgpu;
 
+pub mod acilis;
+
 /// Çizim dokusunun piksel biçimi (Slint'e aktarım için RGBA8).
 pub const DOKU_BICIMI: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Kenar yumuşatma (MSAA) örnek sayısı.
@@ -45,6 +47,8 @@ pub struct KupDurumu {
     pub zaman: f32,
     /// Küpün ana rengi (doğrusal RGB, 0..1).
     pub renk: [f32; 3],
+    /// Gölgenin düşeceği zemin yüksekliği. `None`: küpün hemen altı.
+    pub zemin: Option<f32>,
 }
 
 impl Default for KupDurumu {
@@ -59,6 +63,7 @@ impl Default for KupDurumu {
             saydamlik: 1.0,
             zaman: 0.0,
             renk: [0.30, 0.24, 0.78],
+            zemin: None,
         }
     }
 }
@@ -114,8 +119,39 @@ pub struct KupCizici {
     siralar: wgpu::Buffer,
     sira_sayisi: u32,
     sahne: wgpu::Buffer,
+    /// Sahne tamponunun kaç küplük yeri var.
+    kapasite: usize,
+    duzen: wgpu::BindGroupLayout,
     baglanti: wgpu::BindGroup,
     hedef: Option<Hedef>,
+}
+
+/// Her küpün sahne verisi tamponda bu aralıkla durur (dinamik ofset hizası).
+const ADIM: u64 = 256;
+
+fn sahne_tamponu(cihaz: &wgpu::Device, kapasite: usize) -> (wgpu::Buffer, usize) {
+    let tampon = cihaz.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("kup-sahne"),
+        size: ADIM * kapasite as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    (tampon, kapasite)
+}
+
+fn baglanti_olustur(cihaz: &wgpu::Device, duzen: &wgpu::BindGroupLayout, sahne: &wgpu::Buffer) -> wgpu::BindGroup {
+    cihaz.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("kup-baglanti"),
+        layout: duzen,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: sahne,
+                offset: 0,
+                size: wgpu::BufferSize::new(std::mem::size_of::<SahneVerisi>() as u64),
+            }),
+        }],
+    })
 }
 
 impl KupCizici {
@@ -137,12 +173,7 @@ impl KupCizici {
             contents: bytemuck::cast_slice(&sira_verisi),
             usage: wgpu::BufferUsages::INDEX,
         });
-        let sahne = cihaz.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("kup-sahne"),
-            size: std::mem::size_of::<SahneVerisi>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let (sahne, kapasite) = sahne_tamponu(cihaz, 8);
 
         let duzen = cihaz.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("kup-duzen"),
@@ -151,17 +182,13 @@ impl KupCizici {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<SahneVerisi>() as u64),
                 },
                 count: None,
             }],
         });
-        let baglanti = cihaz.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kup-baglanti"),
-            layout: &duzen,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: sahne.as_entire_binding() }],
-        });
+        let baglanti = baglanti_olustur(cihaz, &duzen, &sahne);
         let hat_duzeni = cihaz.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kup-hat-duzeni"),
             bind_group_layouts: &[Some(&duzen)],
@@ -242,6 +269,8 @@ impl KupCizici {
             siralar,
             sira_sayisi: sira_verisi.len() as u32,
             sahne,
+            kapasite,
+            duzen,
             baglanti,
             hedef: None,
         }
@@ -257,23 +286,49 @@ impl KupCizici {
         boy: u32,
         durum: &KupDurumu,
     ) -> wgpu::Texture {
+        self.ciz_coklu(cihaz, kuyruk, en, boy, std::slice::from_ref(durum))
+    }
+
+    /// Birden çok küpü aynı dokuya çizer (açılış animasyonu için).
+    /// Önce bütün gölgeler, sonra küpler verilen sırayla çizilir: arkada kalacak küp önce gelmeli.
+    pub fn ciz_coklu(
+        &mut self,
+        cihaz: &wgpu::Device,
+        kuyruk: &wgpu::Queue,
+        en: u32,
+        boy: u32,
+        kupler: &[KupDurumu],
+    ) -> wgpu::Texture {
         let en = en.max(1);
         let boy = boy.max(1);
         if self.hedef.as_ref().map(|h| (h.en, h.boy)) != Some((en, boy)) {
             self.hedef = Some(hedef_olustur(cihaz, en, boy));
         }
+        if kupler.len() > self.kapasite {
+            let (tampon, kapasite) = sahne_tamponu(cihaz, kupler.len().next_power_of_two());
+            self.baglanti = baglanti_olustur(cihaz, &self.duzen, &tampon);
+            self.sahne = tampon;
+            self.kapasite = kapasite;
+        }
+        let oran = en as f32 / boy as f32;
+        let mut veri = vec![0u8; ADIM as usize * kupler.len()];
+        for (i, durum) in kupler.iter().enumerate() {
+            let (model, vp) = matrisler(durum, oran);
+            let sv = SahneVerisi {
+                mvp: (vp * model).to_cols_array_2d(),
+                model: model.to_cols_array_2d(),
+                vp: vp.to_cols_array_2d(),
+                kamera: [0.0, 0.0, KAMERA_Z, durum.olcek],
+                ayar: [durum.zaman, durum.parlama, golge_yuksekligi(durum), durum.saydamlik],
+                renk: [durum.renk[0], durum.renk[1], durum.renk[2], 1.0],
+            };
+            let bas = i * ADIM as usize;
+            veri[bas..bas + std::mem::size_of::<SahneVerisi>()].copy_from_slice(bytemuck::bytes_of(&sv));
+        }
+        if !veri.is_empty() {
+            kuyruk.write_buffer(&self.sahne, 0, &veri);
+        }
         let hedef = self.hedef.as_ref().expect("hedef az önce oluşturuldu");
-
-        let (model, vp) = matrisler(durum, en as f32 / boy as f32);
-        let veri = SahneVerisi {
-            mvp: (vp * model).to_cols_array_2d(),
-            model: model.to_cols_array_2d(),
-            vp: vp.to_cols_array_2d(),
-            kamera: [0.0, 0.0, KAMERA_Z, durum.olcek],
-            ayar: [durum.zaman, durum.parlama, golge_yuksekligi(durum), durum.saydamlik],
-            renk: [durum.renk[0], durum.renk[1], durum.renk[2], 1.0],
-        };
-        kuyruk.write_buffer(&self.sahne, 0, bytemuck::bytes_of(&veri));
 
         let mut kodlayici =
             cihaz.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kup") });
@@ -294,15 +349,25 @@ impl KupCizici {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            gecis.set_bind_group(0, &self.baglanti, &[]);
             gecis.set_pipeline(&self.golge_hatti);
-            gecis.draw(0..6, 0..1);
+            for (i, d) in kupler.iter().enumerate() {
+                if d.saydamlik > 0.001 && d.olcek > 0.001 {
+                    gecis.set_bind_group(0, &self.baglanti, &[(i as u64 * ADIM) as u32]);
+                    gecis.draw(0..6, 0..1);
+                }
+            }
             gecis.set_vertex_buffer(0, self.koseler.slice(..));
             gecis.set_index_buffer(self.siralar.slice(..), wgpu::IndexFormat::Uint16);
-            gecis.set_pipeline(&self.arka_hatti);
-            gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
-            gecis.set_pipeline(&self.on_hatti);
-            gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
+            for (i, d) in kupler.iter().enumerate() {
+                if d.saydamlik <= 0.001 || d.olcek <= 0.001 {
+                    continue;
+                }
+                gecis.set_bind_group(0, &self.baglanti, &[(i as u64 * ADIM) as u32]);
+                gecis.set_pipeline(&self.arka_hatti);
+                gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
+                gecis.set_pipeline(&self.on_hatti);
+                gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
+            }
         }
         kuyruk.submit(Some(kodlayici.finish()));
         hedef.sonuc.clone()
@@ -391,7 +456,7 @@ pub fn kenar_etiketleri(durum: &KupDurumu, en: f32, boy: f32) -> KenarEtiketleri
 }
 
 fn golge_yuksekligi(d: &KupDurumu) -> f32 {
-    d.konum[1] - 1.45 * d.olcek
+    d.zemin.unwrap_or(d.konum[1] - 1.45 * d.olcek)
 }
 
 fn matrisler(d: &KupDurumu, oran: f32) -> (Mat4, Mat4) {

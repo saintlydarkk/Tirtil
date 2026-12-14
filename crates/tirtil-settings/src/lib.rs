@@ -14,6 +14,7 @@ use std::path::Path;
 #[serde(default)]
 pub struct Ayarlar {
     pub genel: Genel,
+    pub acilis: Acilis,
     pub aktarim: Aktarim,
     pub ag: Ag,
     pub bildirim: Bildirim,
@@ -39,6 +40,24 @@ impl Default for Genel {
             acilis_durumu: "cevrimici".into(),
             okundu_bilgisi: true,
         }
+    }
+}
+
+/// Açılış animasyonu ve müziği.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Acilis {
+    /// Küplerin tırtıla dönüştüğü açılış animasyonu oynasın mı
+    pub animasyon: bool,
+    /// Açılış müziği çalsın mı (animasyon kapalıysa çalmaz)
+    pub muzik: bool,
+    /// Müzik ses düzeyi (0.0 – 1.0)
+    pub ses_duzeyi: f32,
+}
+
+impl Default for Acilis {
+    fn default() -> Self {
+        Self { animasyon: true, muzik: true, ses_duzeyi: 0.8 }
     }
 }
 
@@ -157,5 +176,6 @@ mod testler {
         let metin = include_str!("../../../ayarlar.ornek.toml");
         let a: Ayarlar = toml::from_str(metin).unwrap();
         assert_eq!(a.genel.dil, "tr");
+        assert!(a.acilis.animasyon);
     }
 }

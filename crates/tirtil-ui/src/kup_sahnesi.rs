@@ -5,11 +5,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use tirtil_kup::acilis::{self, AcilisOlayi};
 use tirtil_kup::{bagimsiz_cihaz, kenar_etiketleri, piksellere_oku, KupCizici, KupDurumu};
+use tirtil_ses::{Calici, Olay};
 
 use crate::kup_menu::{Ekran, Menu, Sonuc, Tus, Yon, YUZLER};
 use crate::yay::Yay;
-use crate::{AnaPencere, Etiket};
+use crate::{AnaPencere, Etiket, LedNokta};
 
 const CANLI_ARALIK: Duration = Duration::from_millis(16);
 const BEKLEME_ARALIGI: Duration = Duration::from_millis(250);
@@ -33,6 +35,21 @@ pub struct KupSahnesi {
     /// true: Slint de wgpu ile çiziyor, doku doğrudan verilir.
     /// false: uyumlu mod — küp ayrı bir wgpu cihazında çizilip piksel olarak kopyalanır.
     dogrudan: bool,
+    /// Açılış animasyonu sürüyorsa başladığı an.
+    acilis: Option<Instant>,
+    /// Açılış müziği (çalıyorsa). Atlanınca kısılarak susar, sonra bırakılır.
+    muzik: Option<Calici>,
+    muzik_bitis: Option<Instant>,
+    /// Açılış istendi ama çizim cihazı henüz hazır değil: ilk karede başlar.
+    bekleyen_acilis: Option<AcilisAyari>,
+}
+
+/// Açılış ayarları (tirtil-settings'ten).
+#[derive(Debug, Clone, Copy)]
+pub struct AcilisAyari {
+    pub animasyon: bool,
+    pub muzik: bool,
+    pub ses_duzeyi: f32,
 }
 
 pub type Paylasimli = Rc<RefCell<KupSahnesi>>;
@@ -52,7 +69,7 @@ pub fn bolum_kimligi(yon: Yon, secim: usize) -> &'static str {
 }
 
 impl KupSahnesi {
-    pub fn kur(pencere: &AnaPencere, dogrudan: bool) -> Paylasimli {
+    pub fn kur(pencere: &AnaPencere, dogrudan: bool, acilis_ayari: AcilisAyari) -> Paylasimli {
         let menu = Menu::default();
         let h = menu.hedef();
         let etiketler = Rc::new(VecModel::from(vec![Etiket::default(); 4]));
@@ -74,7 +91,19 @@ impl KupSahnesi {
             zamanlayici: slint::Timer::default(),
             acik_bolum: None,
             dogrudan,
+            acilis: None,
+            muzik: None,
+            muzik_bitis: None,
+            bekleyen_acilis: None,
         }));
+
+        if acilis_ayari.animasyon {
+            // Saat, ilk kare çizilebildiğinde başlar (pencere ve ekran kartı hazır olunca).
+            sahne.borrow_mut().bekleyen_acilis = Some(acilis_ayari);
+            pencere.set_acilis_acik(true);
+            pencere.set_menu_gorunur(0.0);
+            pencere.set_baslik_noktalari(ModelRc::new(VecModel::from(led_noktalari("TIRTIL"))));
+        }
 
         if !dogrudan {
             // Uyumlu mod: kendi wgpu cihazımızı aç (gerekirse işlemciyle).
@@ -144,6 +173,27 @@ impl KupSahnesi {
         sonuc
     }
 
+    /// Açılış sürüyor mu?
+    pub fn acilista(&self) -> bool {
+        self.acilis.is_some() || self.bekleyen_acilis.is_some()
+    }
+
+    /// Açılışı bitirir (atlanınca ya da süre dolunca).
+    fn acilisi_bitir(&mut self, p: &AnaPencere) {
+        let bekliyordu = self.bekleyen_acilis.take().is_some();
+        if self.acilis.take().is_some() || bekliyordu {
+            if let Some(m) = &self.muzik {
+                m.sustur();
+                self.muzik_bitis = Some(Instant::now() + Duration::from_millis(300));
+            }
+            p.set_acilis_acik(false);
+            p.set_acilis_baslik(0.0);
+            p.set_menu_gorunur(1.0);
+            // Menüyü dinlenme duruşundan başlat (yaylar zaten orada).
+            self.son_boyut = (0, 0);
+        }
+    }
+
     fn durdu(&self) -> bool {
         self.rx.durdu() && self.ry.durdu() && self.olcek.durdu() && self.saydam.durdu() && self.renk.iter().all(|r| r.durdu())
     }
@@ -178,7 +228,23 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     let boyut = p.window().size();
     let boyut = (boyut.width.max(1), boyut.height.max(1));
     let boyut_degisti = boyut != s.son_boyut;
-    let hareketli = !s.durdu();
+    // Bekleyen açılışı, çizim cihazı hazırsa şimdi başlat (müzik de aynı andan hizalanır).
+    if s.cizici.is_some() {
+        if let Some(ayar) = s.bekleyen_acilis.take() {
+            let bas = Instant::now();
+            s.acilis = Some(bas);
+            if ayar.muzik && ayar.ses_duzeyi > 0.0 {
+                s.muzik = Calici::acilis(ses_olaylari(), acilis::SURE, ayar.ses_duzeyi, bas);
+            }
+        }
+    }
+    let hareketli = !s.durdu() || s.acilista();
+
+    // Atlanan müzik kısıldıysa bırak.
+    if s.muzik_bitis.is_some_and(|b| simdi >= b) {
+        s.muzik = None;
+        s.muzik_bitis = None;
+    }
 
     if !hareketli && !boyut_degisti {
         // Hiçbir şey değişmiyor: çizme, yavaş moda geç (işlemci neredeyse boşta).
@@ -209,19 +275,37 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
         ..Default::default()
     };
 
+    // Açılış animasyonu: küp listesi zamana göre hesaplanır.
+    let mut menu_gorunur = 1.0;
+    let kupler: Vec<KupDurumu> = match s.acilis {
+        Some(bas) => {
+            let k = acilis::kare(bas.elapsed().as_secs_f32(), &durum);
+            p.set_acilis_baslik(k.baslik);
+            p.set_menu_gorunur(k.menu);
+            menu_gorunur = k.menu;
+            if k.bitti {
+                s.acilisi_bitir(p);
+                vec![durum]
+            } else {
+                k.kupler
+            }
+        }
+        None => vec![durum],
+    };
+
     // 3D küp
     let dogrudan = s.dogrudan;
     let KupSahnesi { cizici, gpu, .. } = &mut *s;
     if let (Some(cizici), Some((cihaz, kuyruk))) = (cizici.as_mut(), gpu.as_ref()) {
         if dogrudan {
-            let doku = cizici.ciz(cihaz, kuyruk, boyut.0, boyut.1, &durum);
+            let doku = cizici.ciz_coklu(cihaz, kuyruk, boyut.0, boyut.1, &kupler);
             if let Ok(resim) = slint::Image::try_from(doku) {
                 p.set_kup_dokusu(resim);
             }
         } else {
             // Uyumlu mod: yarı çözünürlükte çiz, işlemci belleğine kopyala.
             let (en, boy) = ((boyut.0 / 2).max(1), (boyut.1 / 2).max(1));
-            let doku = cizici.ciz(cihaz, kuyruk, en, boy, &durum);
+            let doku = cizici.ciz_coklu(cihaz, kuyruk, en, boy, &kupler);
             let pikseller = piksellere_oku(cihaz, kuyruk, &doku);
             if pikseller.len() == (en * boy * 4) as usize {
                 let tampon = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&pikseller, en, boy);
@@ -237,7 +321,7 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     let vurgulu = s.menu.vurgulu();
     for (i, yon) in Yon::HEPSI.into_iter().enumerate() {
         let k = konumlar[i];
-        let gorunur = if ana_ekranda { k.gorunurluk.powf(3.0) } else { 0.0 };
+        let gorunur = if ana_ekranda { k.gorunurluk.powf(3.0) * menu_gorunur } else { 0.0 };
         s.etiketler.set_row_data(
             i,
             Etiket {
@@ -272,6 +356,11 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
 
 /// Tuşu işler, arayüz durumunu günceller. `Sonuc` ses çalmak için döner.
 pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
+    // Açılış sürerken her tuş yalnızca animasyonu geçer.
+    if sahne.borrow().acilista() {
+        atla(p, sahne);
+        return Sonuc::Gecersiz;
+    }
     let (sonuc, ekran, eski_bolum) = {
         let mut s = sahne.borrow_mut();
         let sonuc = s.tus(t);
@@ -310,6 +399,47 @@ pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
     }
     canlandir(p, sahne);
     sonuc
+}
+
+/// Açılış animasyonunu geçer (tuş ya da fare tıklaması).
+pub fn atla(p: &AnaPencere, sahne: &Paylasimli) {
+    sahne.borrow_mut().acilisi_bitir(p);
+    canlandir(p, sahne);
+}
+
+/// Animasyon olaylarını müzik olaylarına çevirir.
+fn ses_olaylari() -> Vec<Olay> {
+    acilis::olaylar()
+        .into_iter()
+        .map(|o| match o {
+            AcilisOlayi::Tik { zaman, x } => Olay::Tik { zaman, pan: x },
+            AcilisOlayi::Varis { zaman, sira, x } => Olay::Nota { zaman, sira, pan: x },
+            AcilisOlayi::Zipla { zaman, sira, x } => Olay::Zipla { zaman, sira, pan: x },
+            AcilisOlayi::Birlesme { zaman } => Olay::Birlesme { zaman },
+        })
+        .collect()
+}
+
+/// 5×7 nokta vuruşlu yazı tipi: başlığı LED noktalarına çevirir (harf arası 1 nokta).
+pub fn led_noktalari(metin: &str) -> Vec<LedNokta> {
+    let mut noktalar = Vec::new();
+    for (sira, harf) in metin.chars().enumerate() {
+        let satirlar: [&str; 7] = match harf {
+            'T' => ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+            'I' => [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
+            'R' => ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+            'L' => ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+            _ => continue,
+        };
+        for (y, satir) in satirlar.iter().enumerate() {
+            for (x, c) in satir.chars().enumerate() {
+                if c == '#' {
+                    noktalar.push(LedNokta { x: (sira * 6 + x) as f32, y: y as f32 });
+                }
+            }
+        }
+    }
+    noktalar
 }
 
 /// Slint'in gönderdiği tuş metnini menü tuşuna çevirir.

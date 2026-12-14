@@ -14,6 +14,7 @@ members = [
     "crates/tirtil-crypto",    # MLS + kuantum sonrası (v2+)
     "crates/tirtil-voice",     # ses hattı (v1.5)
     "crates/tirtil-kup",       # 3D cam küp menü (wgpu + WGSL)
+    "crates/tirtil-ses",       # arayüz sesleri: açılış müziği sentezi + çalıcı
     "crates/tirtil-ui",        # Slint arayüzü + temalar (çalıştırılabilir program)
     "crates/tirtil-relay",     # sunucu: Oracle / VENTUNO Q / Pi Zero WH (v2)
 ]

@@ -100,7 +100,8 @@ fn vs_golge(@builtin(vertex_index) i: u32) -> GolgeCikti {
     );
     let p = koseler[i];
     let olcek = s.kamera.w;
-    let dunya = vec3<f32>(p.x * 1.9 * olcek, s.ayar.z, p.y * 1.9 * olcek);
+    let merkez = s.model[3].xyz;
+    let dunya = vec3<f32>(merkez.x + p.x * 1.9 * olcek, s.ayar.z, merkez.z + p.y * 1.9 * olcek);
     var c: GolgeCikti;
     c.poz = s.vp * vec4<f32>(dunya, 1.0);
     c.uv = p;

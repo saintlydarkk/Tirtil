@@ -14,6 +14,14 @@ acilis_durumu = "cevrimici"
 # "Okundu" bilgisi gönderilsin mi
 okundu_bilgisi = true
 
+[acilis]
+# Küplerin yuvarlanıp tırtıla dönüştüğü açılış animasyonu (herhangi bir tuşla geçilir)
+animasyon = true
+# Açılış müziği (animasyon kapalıysa çalmaz)
+muzik = true
+# Müzik ses düzeyi: 0.0 (sessiz) – 1.0
+ses_duzeyi = 0.8
+
 [aktarim]
 # Aktarımlar sırayla mı (TeraCopy gibi) yoksa aynı anda mı çalışsın
 sirali_kuyruk = true

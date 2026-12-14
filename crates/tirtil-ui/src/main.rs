@@ -74,7 +74,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     anahtari_kaydet(dugum.gizli_anahtar());
 
     let pencere = AnaPencere::new()?;
-    let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan);
+    // Geliştirici: TIRTIL_TEST_TUSLAR verilmişse açılış atlanır (testler menüden başlar).
+    let test_modu = std::env::var("TIRTIL_TEST_TUSLAR").is_ok();
+    let acilis_ayari = kup_sahnesi::AcilisAyari {
+        animasyon: ayarlar.acilis.animasyon && !test_modu,
+        muzik: ayarlar.acilis.muzik,
+        ses_duzeyi: ayarlar.acilis.ses_duzeyi,
+    };
+    let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan, acilis_ayari);
+    {
+        let zayif = pencere.as_weak();
+        let sahne = sahne.clone();
+        pencere.on_atla(move || {
+            if let Some(p) = zayif.upgrade() {
+                kup_sahnesi::atla(&p, &sahne);
+            }
+        });
+    }
     let liste = Rc::new(VecModel::<ListeOgesi>::default());
     pencere.set_liste(ModelRc::from(liste.clone()));
     let cihazlar: CihazTablosu = Arc::default();

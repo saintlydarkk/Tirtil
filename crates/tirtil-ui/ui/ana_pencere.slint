@@ -6,6 +6,12 @@ import { Tema, TusSimgesi, Panel } from "tema.slint";
 import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 export { ListeOgesi }
 
+/// LED başlığın bir noktası (nokta biriminde konum).
+export struct LedNokta {
+    x: float,
+    y: float,
+}
+
 export struct Etiket {
     x: length,
     y: length,
@@ -90,6 +96,13 @@ export component AnaPencere inherits Window {
     in property <float> bolum-gorunur: 0;
     in property <string> durum-yazisi;
 
+    // Açılış: başlık (LED noktalar), menü yazılarının görünürlüğü, atlama
+    in property <bool> acilis-acik: false;
+    in property <float> acilis-baslik: 0;
+    in property <[LedNokta]> baslik-noktalari;
+    in property <float> menu-gorunur: 1;
+    callback atla();
+
     // Sohbet bölümünün verileri
     in property <[ListeOgesi]> liste;
     in-out property <string> secili-id;
@@ -122,6 +135,24 @@ export component AnaPencere inherits Window {
         }
 
         for e in root.etiketler : KenarYazisi { e: e; }
+
+        // Açılış başlığı: nokta vuruşlu (LED) "TIRTIL", cam küpün içinde belirir
+        if root.acilis-baslik > 0.01 : Rectangle {
+            property <length> nokta: min(parent.width / 70, 11px);
+            x: (parent.width - 35 * self.nokta) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 35 * self.nokta;
+            height: 7 * self.nokta;
+            opacity: root.acilis-baslik;
+            for n in root.baslik-noktalari : Rectangle {
+                x: n.x * parent.nokta;
+                y: n.y * parent.nokta;
+                width: parent.nokta * 0.72;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Tema.vurgu;
+            }
+        }
 
         // Önizleme yüzü: küp döndükten sonra yüzün üstünde iki alt seçenek
         if root.onizleme-gorunur > 0.01 : Rectangle {
@@ -191,6 +222,7 @@ export component AnaPencere inherits Window {
 
         // Üst bilgi
         Text {
+            opacity: root.menu-gorunur;
             x: parent.width - self.width - 22px;
             y: 22px;
             text: root.durum-yazisi;
@@ -198,7 +230,14 @@ export component AnaPencere inherits Window {
             font-size: 13px;
         }
 
+        // Açılışta fare tıklaması animasyonu geçer
+        if root.acilis-acik : TouchArea {
+            clicked => { root.atla(); }
+        }
+
         // Alt tuş çubuğu
+        Rectangle {
+            opacity: root.menu-gorunur;
         HorizontalLayout {
             y: parent.height - 40px;
             height: 28px;
@@ -213,6 +252,7 @@ export component AnaPencere inherits Window {
             if root.ekran != 2 : Text { text: "Onayla"; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran == 2 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 4px; }
             if root.ekran == 2 : Text { text: "Esc  Menüye dön"; color: Tema.yazi-soluk; vertical-alignment: center; }
+        }
         }
     }
 }
