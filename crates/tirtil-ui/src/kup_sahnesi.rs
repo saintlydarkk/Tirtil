@@ -1,0 +1,333 @@
+//! Küp menünün çizimi ve animasyonu: menü durumunu (kup_menu) yaylara, yayları 3D küpe çevirir.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use tirtil_kup::{bagimsiz_cihaz, kenar_etiketleri, piksellere_oku, KupCizici, KupDurumu};
+
+use crate::kup_menu::{Ekran, Menu, Sonuc, Tus, Yon, YUZLER};
+use crate::yay::Yay;
+use crate::{AnaPencere, Etiket};
+
+const CANLI_ARALIK: Duration = Duration::from_millis(16);
+const BEKLEME_ARALIGI: Duration = Duration::from_millis(250);
+
+pub struct KupSahnesi {
+    pub menu: Menu,
+    rx: Yay,
+    ry: Yay,
+    olcek: Yay,
+    saydam: Yay,
+    renk: [Yay; 3],
+    cizici: Option<KupCizici>,
+    gpu: Option<(wgpu::Device, wgpu::Queue)>,
+    son: Instant,
+    zaman: f32,
+    son_boyut: (u32, u32),
+    etiketler: Rc<VecModel<Etiket>>,
+    zamanlayici: slint::Timer,
+    /// Bölüm açılınca/kapanınca arayüze bildirmek için.
+    acik_bolum: Option<(Yon, usize)>,
+    /// true: Slint de wgpu ile çiziyor, doku doğrudan verilir.
+    /// false: uyumlu mod — küp ayrı bir wgpu cihazında çizilip piksel olarak kopyalanır.
+    dogrudan: bool,
+}
+
+pub type Paylasimli = Rc<RefCell<KupSahnesi>>;
+
+/// Bölüm kimliği (arayüzdeki `bolum` özelliği) ve başlığı.
+pub fn bolum_kimligi(yon: Yon, secim: usize) -> &'static str {
+    match (yon, secim) {
+        (Yon::Ust, 0) => "sohbetler",
+        (Yon::Ust, _) => "cihazlar",
+        (Yon::Sag, 0) => "dosya-gonder",
+        (Yon::Sag, _) => "aktarim-gecmisi",
+        (Yon::Alt, 0) => "ag-paneli",
+        (Yon::Alt, _) => "ag-testi",
+        (Yon::Sol, 0) => "ayarlar",
+        (Yon::Sol, _) => "gelistirici",
+    }
+}
+
+impl KupSahnesi {
+    pub fn kur(pencere: &AnaPencere, dogrudan: bool) -> Paylasimli {
+        let menu = Menu::default();
+        let h = menu.hedef();
+        let etiketler = Rc::new(VecModel::from(vec![Etiket::default(); 4]));
+        pencere.set_etiketler(ModelRc::from(etiketler.clone()));
+        let renk0 = YUZLER[0].renk;
+        let sahne = Rc::new(RefCell::new(KupSahnesi {
+            menu,
+            rx: Yay::yeni(h.rx, 150.0, 16.0),
+            ry: Yay::yeni(h.ry, 150.0, 16.0),
+            olcek: Yay::yeni(h.olcek, 120.0, 20.0),
+            saydam: Yay::yeni(h.saydamlik, 90.0, 19.0),
+            renk: renk0.map(|c| Yay::yeni(c, 60.0, 15.5)),
+            cizici: None,
+            gpu: None,
+            son: Instant::now(),
+            zaman: 0.0,
+            son_boyut: (0, 0),
+            etiketler,
+            zamanlayici: slint::Timer::default(),
+            acik_bolum: None,
+            dogrudan,
+        }));
+
+        if !dogrudan {
+            // Uyumlu mod: kendi wgpu cihazımızı aç (gerekirse işlemciyle).
+            match bagimsiz_cihaz() {
+                Some((cihaz, kuyruk)) => {
+                    let mut s = sahne.borrow_mut();
+                    s.cizici = Some(KupCizici::yeni(&cihaz));
+                    s.gpu = Some((cihaz, kuyruk));
+                }
+                None => eprintln!("Uyarı: küp çizilemiyor; hiçbir çizim cihazı bulunamadı."),
+            }
+            let zayif = pencere.as_weak();
+            let sahne2 = sahne.clone();
+            slint::Timer::single_shot(Duration::from_millis(1), move || {
+                if let Some(p) = zayif.upgrade() {
+                    canlandir(&p, &sahne2);
+                }
+            });
+            return sahne;
+        }
+
+        // Slint'in kullandığı wgpu cihazını al ve çiziciyi kur.
+        {
+            let sahne = sahne.clone();
+            let zayif = pencere.as_weak();
+            pencere
+                .window()
+                .set_rendering_notifier(move |durum, api| {
+                    if let (slint::RenderingState::RenderingSetup, slint::GraphicsAPI::WGPU30 { device, queue, .. }) =
+                        (durum, api)
+                    {
+                        let mut s = sahne.borrow_mut();
+                        s.cizici = Some(KupCizici::yeni(device));
+                        s.gpu = Some((device.clone(), queue.clone()));
+                        let zayif = zayif.clone();
+                        let sahne2 = sahne.clone();
+                        // Çizim döngüsünün dışında ilk kareyi iste.
+                        slint::Timer::single_shot(Duration::from_millis(1), move || {
+                            if let Some(p) = zayif.upgrade() {
+                                canlandir(&p, &sahne2);
+                            }
+                        });
+                    }
+                })
+                .expect("çizim bildirimi kurulamadı");
+        }
+        sahne
+    }
+
+    /// Bir tuşu menüye uygular ve animasyonu başlatır.
+    pub fn tus(&mut self, t: Tus) -> Sonuc {
+        let sonuc = self.menu.tus(t);
+        let h = self.menu.hedef();
+        self.rx.hedef = h.rx;
+        self.ry.hedef = h.ry;
+        self.olcek.hedef = h.olcek;
+        self.saydam.hedef = h.saydamlik;
+        let yuz_rengi = match self.menu.ekran {
+            Ekran::Ana { egik: Some(y) } | Ekran::Onizleme { yon: y, .. } | Ekran::Bolum { yon: y, .. } => {
+                YUZLER[y.sira()].renk
+            }
+            Ekran::Ana { egik: None } => [0.30, 0.24, 0.78],
+        };
+        for (yay, c) in self.renk.iter_mut().zip(yuz_rengi) {
+            yay.hedef = c;
+        }
+        sonuc
+    }
+
+    fn durdu(&self) -> bool {
+        self.rx.durdu() && self.ry.durdu() && self.olcek.durdu() && self.saydam.durdu() && self.renk.iter().all(|r| r.durdu())
+    }
+}
+
+/// Animasyonu başlat (zaten çalışıyorsa hızlı moda al).
+pub fn canlandir(p: &AnaPencere, sahne: &Paylasimli) {
+    let s = sahne.borrow();
+    if s.zamanlayici.running() {
+        s.zamanlayici.set_interval(CANLI_ARALIK);
+        return;
+    }
+    let zayif = p.as_weak();
+    let sahne2 = sahne.clone();
+    s.zamanlayici.start(slint::TimerMode::Repeated, CANLI_ARALIK, move || {
+        if let Some(p) = zayif.upgrade() {
+            kare(&p, &sahne2);
+        }
+    });
+    drop(s);
+    let mut s = sahne.borrow_mut();
+    s.son = Instant::now();
+}
+
+/// Bir kare: yayları ilerlet, küpü çiz, yazıları yerleştir.
+fn kare(p: &AnaPencere, sahne: &Paylasimli) {
+    let mut s = sahne.borrow_mut();
+    let simdi = Instant::now();
+    let dt = (simdi - s.son).as_secs_f32().min(0.05);
+    s.son = simdi;
+
+    let boyut = p.window().size();
+    let boyut = (boyut.width.max(1), boyut.height.max(1));
+    let boyut_degisti = boyut != s.son_boyut;
+    let hareketli = !s.durdu();
+
+    if !hareketli && !boyut_degisti {
+        // Hiçbir şey değişmiyor: çizme, yavaş moda geç (işlemci neredeyse boşta).
+        s.zamanlayici.set_interval(BEKLEME_ARALIGI);
+        return;
+    }
+    s.zamanlayici.set_interval(CANLI_ARALIK);
+    s.son_boyut = boyut;
+    s.zaman += dt;
+    {
+        let KupSahnesi { rx, ry, olcek, saydam, renk, .. } = &mut *s;
+        for y in [rx, ry, olcek, saydam] {
+            y.ilerle(dt);
+        }
+        for y in renk.iter_mut() {
+            y.ilerle(dt);
+        }
+    }
+
+    let durum = KupDurumu {
+        rx: s.rx.deger,
+        ry: s.ry.deger,
+        olcek: s.olcek.deger,
+        saydamlik: s.saydam.deger.clamp(0.0, 1.0),
+        zaman: s.zaman,
+        renk: [s.renk[0].deger, s.renk[1].deger, s.renk[2].deger],
+        parlama: if s.menu.vurgulu().is_some() { 0.6 } else { 0.0 },
+        ..Default::default()
+    };
+
+    // 3D küp
+    let dogrudan = s.dogrudan;
+    let KupSahnesi { cizici, gpu, .. } = &mut *s;
+    if let (Some(cizici), Some((cihaz, kuyruk))) = (cizici.as_mut(), gpu.as_ref()) {
+        if dogrudan {
+            let doku = cizici.ciz(cihaz, kuyruk, boyut.0, boyut.1, &durum);
+            if let Ok(resim) = slint::Image::try_from(doku) {
+                p.set_kup_dokusu(resim);
+            }
+        } else {
+            // Uyumlu mod: yarı çözünürlükte çiz, işlemci belleğine kopyala.
+            let (en, boy) = ((boyut.0 / 2).max(1), (boyut.1 / 2).max(1));
+            let doku = cizici.ciz(cihaz, kuyruk, en, boy, &durum);
+            let pikseller = piksellere_oku(cihaz, kuyruk, &doku);
+            if pikseller.len() == (en * boy * 4) as usize {
+                let tampon = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&pikseller, en, boy);
+                p.set_kup_dokusu(slint::Image::from_rgba8_premultiplied(tampon));
+            }
+        }
+    }
+
+    // Kenar yazıları (fiziksel pikselden mantıksal piksele)
+    let olcek = p.window().scale_factor();
+    let konumlar = kenar_etiketleri(&durum, boyut.0 as f32, boyut.1 as f32);
+    let ana_ekranda = matches!(s.menu.ekran, Ekran::Ana { .. });
+    let vurgulu = s.menu.vurgulu();
+    for (i, yon) in Yon::HEPSI.into_iter().enumerate() {
+        let k = konumlar[i];
+        let gorunur = if ana_ekranda { k.gorunurluk.powf(3.0) } else { 0.0 };
+        s.etiketler.set_row_data(
+            i,
+            Etiket {
+                x: k.x / olcek,
+                y: k.y / olcek,
+                aci: k.aci,
+                gorunur,
+                metin: YUZLER[yon.sira()].ad.into(),
+                vurgulu: vurgulu == Some(yon),
+            },
+        );
+    }
+
+    // Önizleme ve bölüm görünürlüğü
+    let h = s.menu.hedef();
+    let yakinlik = 1.0 - (((s.rx.deger - h.rx).abs() + (s.ry.deger - h.ry).abs()) / 0.35).clamp(0.0, 1.0);
+    match s.menu.ekran {
+        Ekran::Onizleme { .. } => {
+            p.set_onizleme_gorunur(yakinlik);
+            p.set_bolum_gorunur(0.0);
+        }
+        Ekran::Bolum { .. } => {
+            p.set_onizleme_gorunur(0.0);
+            p.set_bolum_gorunur((1.0 - s.saydam.deger).clamp(0.0, 1.0));
+        }
+        Ekran::Ana { .. } => {
+            p.set_onizleme_gorunur(0.0);
+            p.set_bolum_gorunur(0.0);
+        }
+    }
+}
+
+/// Tuşu işler, arayüz durumunu günceller. `Sonuc` ses çalmak için döner.
+pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
+    let (sonuc, ekran, eski_bolum) = {
+        let mut s = sahne.borrow_mut();
+        let sonuc = s.tus(t);
+        (sonuc, s.menu.ekran, s.acik_bolum)
+    };
+    match ekran {
+        Ekran::Ana { .. } => p.set_ekran(0),
+        Ekran::Onizleme { yon, secim } => {
+            p.set_ekran(1);
+            let y = &YUZLER[yon.sira()];
+            p.set_onizleme_baslik(y.ad.into());
+            p.set_onizleme_secenekler(ModelRc::new(VecModel::from(
+                y.secenekler.iter().map(|s| (*s).into()).collect::<Vec<slint::SharedString>>(),
+            )));
+            p.set_onizleme_aciklamalar(ModelRc::new(VecModel::from(
+                y.aciklamalar.iter().map(|s| (*s).into()).collect::<Vec<slint::SharedString>>(),
+            )));
+            p.set_onizleme_secim(secim as i32);
+        }
+        Ekran::Bolum { yon, secim } => {
+            p.set_ekran(2);
+            p.set_bolum(bolum_kimligi(yon, secim).into());
+            p.set_bolum_baslik(YUZLER[yon.sira()].secenekler[secim].into());
+        }
+    }
+    let yeni_bolum = match ekran {
+        Ekran::Bolum { yon, secim } => Some((yon, secim)),
+        _ => None,
+    };
+    if yeni_bolum != eski_bolum {
+        sahne.borrow_mut().acik_bolum = yeni_bolum;
+        match yeni_bolum {
+            Some((Yon::Ust, 0)) => p.invoke_sohbet_odak(),
+            _ => p.invoke_menu_odak(),
+        }
+    }
+    canlandir(p, sahne);
+    sonuc
+}
+
+/// Slint'in gönderdiği tuş metnini menü tuşuna çevirir.
+pub fn tus_cevir(metin: &str) -> Option<Tus> {
+    use slint::platform::Key;
+    let c = metin.chars().next()?;
+    let k = |anahtar: Key| char::from(anahtar);
+    Some(match c {
+        _ if c == k(Key::UpArrow) => Tus::Yukari,
+        _ if c == k(Key::DownArrow) => Tus::Asagi,
+        _ if c == k(Key::LeftArrow) => Tus::Sol,
+        _ if c == k(Key::RightArrow) => Tus::Sag,
+        _ if c == k(Key::Return) || c == ' ' => Tus::Onay,
+        _ if c == k(Key::Escape) || c == k(Key::Backspace) => Tus::Geri,
+        _ => return None,
+    })
+}
+
+// `Model` trait'i set_row_data için gerekli.
+#[allow(unused_imports)]
+use Model as _;

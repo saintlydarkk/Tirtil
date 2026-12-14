@@ -1,0 +1,132 @@
+// Sohbetler bölümü: solda ev ağında bulunan cihazlar, sağda sohbet.
+
+import { Tema, Panel } from "tema.slint";
+
+export struct ListeOgesi {
+    id: string,
+    ad: string,
+    durum: int, // 0 çevrimiçi, 1 uzakta, 2 çevrimdışı
+    baslik: bool,
+}
+
+export component SohbetBolumu inherits Rectangle {
+    in property <[ListeOgesi]> liste;
+    in-out property <string> secili-id;
+    in-out property <string> taslak;
+    in property <string> sohbet;
+    callback gonder(string);
+
+    public function odaklan() {
+        girdi.focus();
+    }
+
+    HorizontalLayout {
+        padding: 24px;
+        padding-top: 70px;
+        padding-bottom: 56px;
+        spacing: 16px;
+
+        Panel {
+            width: 240px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                alignment: start;
+                for oge in root.liste : Rectangle {
+                    height: 28px;
+                    border-radius: 8px;
+                    background: (!oge.baslik && oge.id == root.secili-id) ? Tema.cizgi : transparent;
+                    HorizontalLayout {
+                        padding-left: oge.baslik ? 4px : 10px;
+                        spacing: 8px;
+                        if !oge.baslik : VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 3px;
+                                background: oge.durum == 0 ? Tema.cevrimici : (oge.durum == 1 ? Tema.uzakta : Tema.cevrimdisi);
+                            }
+                        }
+                        Text {
+                            text: oge.ad;
+                            vertical-alignment: center;
+                            color: oge.baslik ? Tema.yazi-soluk : Tema.yazi;
+                            font-size: oge.baslik ? 12px : 14px;
+                            font-weight: oge.baslik ? 700 : 400;
+                        }
+                    }
+                    TouchArea {
+                        clicked => {
+                            if (!oge.baslik) {
+                                root.secili-id = oge.id;
+                                girdi.focus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 12px;
+            Panel {
+                Flickable {
+                    x: 14px;
+                    y: 12px;
+                    width: parent.width - 28px;
+                    height: parent.height - 24px;
+                    content-height: max(self.height, yazi.preferred-height);
+                    content-y: min(0px, self.height - yazi.preferred-height);
+                    yazi := Text {
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        vertical-alignment: top;
+                        text: root.sohbet;
+                        color: Tema.yazi;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 44px;
+                spacing: 10px;
+                Panel {
+                    background: Tema.panel-acik;
+                    girdi := TextInput {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        text <=> root.taslak;
+                        color: Tema.yazi;
+                        vertical-alignment: center;
+                        accepted => { root.gonder(root.taslak); }
+                    }
+                    if root.taslak == "" : Text {
+                        x: 14px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: root.secili-id == "" ? "Önce soldan bir cihaz seç" : "Mesajını yaz, Enter ile gönder";
+                        color: Tema.yazi-soluk;
+                    }
+                }
+                Rectangle {
+                    width: 110px;
+                    border-radius: 12px;
+                    background: dokun.has-hover ? #F7D36E : Tema.vurgu;
+                    Text {
+                        text: "Gönder";
+                        color: #2B1F00;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    dokun := TouchArea {
+                        clicked => { root.gonder(root.taslak); }
+                    }
+                }
+            }
+        }
+    }
+}

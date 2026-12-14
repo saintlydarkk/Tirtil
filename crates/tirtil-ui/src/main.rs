@@ -3,13 +3,15 @@
 
 //! Tırtıl — çalıştırılabilir program.
 //!
-//! v1 bu aşamada:
-//! - ayarları yükler, Win98 temalı ana pencereyi açar
-//! - ev ağındaki Tırtıl cihazlarını mDNS ile bulup listede gösterir
-//! - listeden seçilen cihaza şifreli QUIC üzerinden mesaj gönderir, gelen mesajları gösterir
+//! - Ana ekran: 3D cam küp menü (tirtil-kup, wgpu). Yön tuşları, A/Enter, B/Esc.
+//! - Ev ağındaki Tırtıl cihazlarını mDNS ile bulur, şifreli QUIC üzerinden mesajlaşır.
 //!
-//! Arayüz ana iş parçacığında (Slint), ağ ise ayrı bir tokio çalışma ortamında döner.
+//! Arayüz ana iş parçacığında (Slint, wgpu ile çizim), ağ ise ayrı bir tokio çalışma ortamında döner.
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
+
+mod kup_menu;
+mod kup_sahnesi;
+mod yay;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -49,6 +51,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let benim_adim = ayarlar.genel.ad.clone();
 
+    // 3D küp için Slint'in wgpu ile çizmesi gerekir.
+    // Ekran kartıyla açılamazsa (sürücü sorunu vb.) "uyumlu mod": pencere normal çizilir,
+    // küp ayrı bir wgpu cihazında (gerekirse işlemciyle) çizilip resim olarak gösterilir.
+    let wgpu_sec = || {
+        slint::BackendSelector::new()
+            .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::default())
+            .select()
+    };
+    let dogrudan = match wgpu_sec() {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("Uyarı: ekran kartıyla pencere açılamadı ({e}); uyumlu moda geçiliyor.");
+            false
+        }
+    };
+
     // Ağ katmanı: ayrı tokio çalışma ortamı.
     let rt = tokio::runtime::Runtime::new()?;
     let (olay_tx, mut olay_rx) = mpsc::channel::<Olay>(64);
@@ -56,15 +74,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     anahtari_kaydet(dugum.gizli_anahtar());
 
     let pencere = AnaPencere::new()?;
+    let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan);
     let liste = Rc::new(VecModel::<ListeOgesi>::default());
     pencere.set_liste(ModelRc::from(liste.clone()));
     let cihazlar: CihazTablosu = Arc::default();
     listeyi_yenile(&pencere, &cihazlar);
 
     pencere.set_sohbet(format!("Tırtıl'a hoş geldin, {benim_adim}.").into());
-    pencere.set_durum_cubugu(
-        format!("Bu cihaz: {}  -  Ev ağı (doğrudan)", dugum.id().fmt_short()).into(),
-    );
+    let kendi_id = dugum.id().fmt_short().to_string();
+    pencere.set_durum_yazisi(format!("Bu cihaz: {kendi_id} · Ev ağı").into());
+
+    // Klavye → küp menü
+    {
+        let zayif = pencere.as_weak();
+        let sahne = sahne.clone();
+        pencere.on_tus(move |metin| {
+            let Some(p) = zayif.upgrade() else { return };
+            if let Some(t) = kup_sahnesi::tus_cevir(&metin) {
+                kup_sahnesi::tusa_bas(&p, &sahne, t);
+            }
+        });
+    }
 
     // Arayüz → ağ: mesaj gönder.
     {
@@ -115,10 +145,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    pencere.on_arkadas_ekle(|| println!("Arkadaş ekleme — sonraki adımda."));
-    pencere.on_cihaz_bagla(|| println!("Cihaz eşleştirme — sonraki adımda."));
-    pencere.on_dosya_gonder(|| println!("Dosya gönderme — sonraki adımda."));
+    pencere.invoke_menu_odak();
 
+    // Geliştirici aracı: TIRTIL_TEST_TUSLAR="sag,onay,asagi,onay" — açılışta tuşları sırayla uygular
+    // (otomatik görsel testler için). Her tuş arasında 700 ms beklenir.
+    if let Ok(dizi) = std::env::var("TIRTIL_TEST_TUSLAR") {
+        use kup_sahnesi::tusa_bas;
+        use kup_menu::Tus;
+        for (i, ad) in dizi.split(',').enumerate() {
+            let t = match ad.trim() {
+                "yukari" => Tus::Yukari,
+                "asagi" => Tus::Asagi,
+                "sol" => Tus::Sol,
+                "sag" => Tus::Sag,
+                "onay" => Tus::Onay,
+                "geri" => Tus::Geri,
+                _ => continue,
+            };
+            let zayif = pencere.as_weak();
+            let sahne = sahne.clone();
+            slint::Timer::single_shot(std::time::Duration::from_millis(1500 + 700 * i as u64), move || {
+                if let Some(p) = zayif.upgrade() {
+                    tusa_bas(&p, &sahne, t);
+                }
+            });
+        }
+    }
     pencere.run()?;
     rt.block_on(dugum.kapat());
     Ok(())

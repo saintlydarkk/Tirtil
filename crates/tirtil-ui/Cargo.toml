@@ -10,7 +10,9 @@ name = "tirtil"
 path = "src/main.rs"
 
 [dependencies]
-slint.workspace = true
+slint = { workspace = true, features = ["unstable-wgpu-30", "renderer-femtovg-wgpu"] }
+tirtil-kup = { path = "../tirtil-kup" }
+wgpu = "30"
 tirtil-settings = { path = "../tirtil-settings" }
 tirtil-net = { path = "../tirtil-net" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }

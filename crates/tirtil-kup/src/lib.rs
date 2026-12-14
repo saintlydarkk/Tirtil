@@ -1,0 +1,513 @@
+//! tirtil-kup — Tırtıl'ın 3D cam küp menüsünü wgpu ile çizer.
+//!
+//! Küp bir dokuya (texture) çizilir; arayüz (Slint) bu dokuyu resim olarak gösterir.
+//! Böylece 3D kısım ile yazı/menü kısmı birbirinden ayrı kalır.
+//!
+//! Kullanım:
+//! ```ignore
+//! let mut cizici = KupCizici::yeni(&device);
+//! let doku = cizici.ciz(&device, &queue, 1280, 720, &KupDurumu::default());
+//! ```
+
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Quat, Vec3, Vec4};
+use wgpu::util::DeviceExt;
+
+pub use wgpu;
+
+/// Çizim dokusunun piksel biçimi (Slint'e aktarım için RGBA8).
+pub const DOKU_BICIMI: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Kenar yumuşatma (MSAA) örnek sayısı.
+const ORNEK: u32 = 4;
+/// Kamera ile sahne merkezi arası uzaklık.
+const KAMERA_Z: f32 = 7.0;
+/// Görüş açısı (derece).
+const GORUS_ACISI: f32 = 30.0;
+
+/// Küpün o anki durumu. Animasyon kodu bunu her karede günceller.
+#[derive(Debug, Clone, Copy)]
+pub struct KupDurumu {
+    /// X ekseni etrafında dönüş (radyan). Pozitif: üst yüz izleyiciye doğru gelir.
+    pub rx: f32,
+    /// Y ekseni etrafında dönüş (radyan). Pozitif: sol yüz izleyiciye doğru gelir.
+    pub ry: f32,
+    /// Z ekseni etrafında dönüş (radyan).
+    pub rz: f32,
+    /// Küpün boyutu (1.0 normal).
+    pub olcek: f32,
+    /// Ekrandaki konumu (dünya birimi; 0,0 merkez).
+    pub konum: [f32; 2],
+    /// Seçim parlaması (0..1).
+    pub parlama: f32,
+    /// Genel saydamlık (0..1).
+    pub saydamlik: f32,
+    /// Animasyon zamanı (saniye), renk geçişini kaydırmak için.
+    pub zaman: f32,
+    /// Küpün ana rengi (doğrusal RGB, 0..1).
+    pub renk: [f32; 3],
+}
+
+impl Default for KupDurumu {
+    fn default() -> Self {
+        Self {
+            rx: 0.0,
+            ry: 0.0,
+            rz: 0.0,
+            olcek: 1.0,
+            konum: [0.0, 0.0],
+            parlama: 0.0,
+            saydamlik: 1.0,
+            zaman: 0.0,
+            renk: [0.30, 0.24, 0.78],
+        }
+    }
+}
+
+/// Ön yüz kenarlarındaki yazıların ekrandaki yeri.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EtiketKonumu {
+    /// Ekran koordinatı (piksel, sol üst 0,0).
+    pub x: f32,
+    pub y: f32,
+    /// Yazının döndürülme açısı (derece, saat yönü pozitif).
+    pub aci: f32,
+    /// 0..1: yüz izleyiciye ne kadar dönük (yazının görünürlüğü için).
+    pub gorunurluk: f32,
+}
+
+/// Kenar sırası: üst, sağ, alt, sol.
+pub type KenarEtiketleri = [EtiketKonumu; 4];
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Kose {
+    konum: [f32; 3],
+    normal: [f32; 3],
+    uv: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SahneVerisi {
+    mvp: [[f32; 4]; 4],
+    model: [[f32; 4]; 4],
+    vp: [[f32; 4]; 4],
+    kamera: [f32; 4],
+    ayar: [f32; 4],
+    renk: [f32; 4],
+}
+
+struct Hedef {
+    en: u32,
+    boy: u32,
+    msaa: wgpu::TextureView,
+    sonuc: wgpu::Texture,
+    sonuc_gorunum: wgpu::TextureView,
+}
+
+/// Küpü çizen nesne. Bir kez oluşturulur, her karede `ciz` çağrılır.
+pub struct KupCizici {
+    golge_hatti: wgpu::RenderPipeline,
+    arka_hatti: wgpu::RenderPipeline,
+    on_hatti: wgpu::RenderPipeline,
+    koseler: wgpu::Buffer,
+    siralar: wgpu::Buffer,
+    sira_sayisi: u32,
+    sahne: wgpu::Buffer,
+    baglanti: wgpu::BindGroup,
+    hedef: Option<Hedef>,
+}
+
+impl KupCizici {
+    /// Çiziciyi hazırlar (shader'ı derler, küp modelini yükler).
+    pub fn yeni(cihaz: &wgpu::Device) -> Self {
+        let shader = cihaz.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("tirtil-kup"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("kup.wgsl").into()),
+        });
+
+        let (kose_verisi, sira_verisi) = kup_modeli();
+        let koseler = cihaz.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("kup-koseler"),
+            contents: bytemuck::cast_slice(&kose_verisi),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let siralar = cihaz.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("kup-siralar"),
+            contents: bytemuck::cast_slice(&sira_verisi),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        let sahne = cihaz.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("kup-sahne"),
+            size: std::mem::size_of::<SahneVerisi>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let duzen = cihaz.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kup-duzen"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let baglanti = cihaz.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("kup-baglanti"),
+            layout: &duzen,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: sahne.as_entire_binding() }],
+        });
+        let hat_duzeni = cihaz.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kup-hat-duzeni"),
+            bind_group_layouts: &[Some(&duzen)],
+            immediate_size: 0,
+        });
+
+        let karisim = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let hedefler = [Some(wgpu::ColorTargetState {
+            format: DOKU_BICIMI,
+            blend: karisim,
+            write_mask: wgpu::ColorWrites::ALL,
+        })];
+        let kose_duzeni = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Kose>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2],
+        };
+
+        let kup_hatti = |ad: &str, ayiklama: Option<wgpu::Face>| {
+            cihaz.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(ad),
+                layout: Some(&hat_duzeni),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_kup"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(kose_duzeni.clone())],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: ayiklama,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState { count: ORNEK, ..Default::default() },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_kup"),
+                    compilation_options: Default::default(),
+                    targets: &hedefler,
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        // Önce iç (arka) yüzler, sonra ön yüzler: dışbükey küpte derinlik tamponu gerekmez.
+        let arka_hatti = kup_hatti("kup-arka", Some(wgpu::Face::Front));
+        let on_hatti = kup_hatti("kup-on", Some(wgpu::Face::Back));
+
+        let golge_hatti = cihaz.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("kup-golge"),
+            layout: Some(&hat_duzeni),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_golge"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState { count: ORNEK, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_golge"),
+                compilation_options: Default::default(),
+                targets: &hedefler,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Self {
+            golge_hatti,
+            arka_hatti,
+            on_hatti,
+            koseler,
+            siralar,
+            sira_sayisi: sira_verisi.len() as u32,
+            sahne,
+            baglanti,
+            hedef: None,
+        }
+    }
+
+    /// Küpü verilen boyutta bir dokuya çizer ve dokuyu döndürür.
+    /// Dönen doku saydam zeminlidir (premultiplied alfa) ve Slint'e resim olarak verilebilir.
+    pub fn ciz(
+        &mut self,
+        cihaz: &wgpu::Device,
+        kuyruk: &wgpu::Queue,
+        en: u32,
+        boy: u32,
+        durum: &KupDurumu,
+    ) -> wgpu::Texture {
+        let en = en.max(1);
+        let boy = boy.max(1);
+        if self.hedef.as_ref().map(|h| (h.en, h.boy)) != Some((en, boy)) {
+            self.hedef = Some(hedef_olustur(cihaz, en, boy));
+        }
+        let hedef = self.hedef.as_ref().expect("hedef az önce oluşturuldu");
+
+        let (model, vp) = matrisler(durum, en as f32 / boy as f32);
+        let veri = SahneVerisi {
+            mvp: (vp * model).to_cols_array_2d(),
+            model: model.to_cols_array_2d(),
+            vp: vp.to_cols_array_2d(),
+            kamera: [0.0, 0.0, KAMERA_Z, durum.olcek],
+            ayar: [durum.zaman, durum.parlama, golge_yuksekligi(durum), durum.saydamlik],
+            renk: [durum.renk[0], durum.renk[1], durum.renk[2], 1.0],
+        };
+        kuyruk.write_buffer(&self.sahne, 0, bytemuck::bytes_of(&veri));
+
+        let mut kodlayici =
+            cihaz.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kup") });
+        {
+            let mut gecis = kodlayici.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("kup-gecis"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &hedef.msaa,
+                    depth_slice: None,
+                    resolve_target: Some(&hedef.sonuc_gorunum),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            gecis.set_bind_group(0, &self.baglanti, &[]);
+            gecis.set_pipeline(&self.golge_hatti);
+            gecis.draw(0..6, 0..1);
+            gecis.set_vertex_buffer(0, self.koseler.slice(..));
+            gecis.set_index_buffer(self.siralar.slice(..), wgpu::IndexFormat::Uint16);
+            gecis.set_pipeline(&self.arka_hatti);
+            gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
+            gecis.set_pipeline(&self.on_hatti);
+            gecis.draw_indexed(0..self.sira_sayisi, 0, 0..1);
+        }
+        kuyruk.submit(Some(kodlayici.finish()));
+        hedef.sonuc.clone()
+    }
+}
+
+/// Çizilmiş dokuyu işlemci belleğine okur: sıkışık satırlı, premultiplied RGBA8.
+/// (Uyumlu mod ve test araçları için; normal modda doku doğrudan arayüze verilir.)
+pub fn piksellere_oku(cihaz: &wgpu::Device, kuyruk: &wgpu::Queue, doku: &wgpu::Texture) -> Vec<u8> {
+    let (en, boy) = (doku.width(), doku.height());
+    let satir = (en * 4).div_ceil(256) * 256;
+    let tampon = cihaz.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("kup-okuma"),
+        size: (satir * boy) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut kod = cihaz.create_command_encoder(&Default::default());
+    kod.copy_texture_to_buffer(
+        doku.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &tampon,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(satir), rows_per_image: Some(boy) },
+        },
+        wgpu::Extent3d { width: en, height: boy, depth_or_array_layers: 1 },
+    );
+    kuyruk.submit(Some(kod.finish()));
+    tampon.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = cihaz.poll(wgpu::PollType::wait_indefinitely());
+    let mut cikti = Vec::with_capacity((en * boy * 4) as usize);
+    if let Ok(veri) = tampon.slice(..).get_mapped_range() {
+        for y in 0..boy {
+            let bas = (y * satir) as usize;
+            cikti.extend_from_slice(&veri[bas..bas + (en * 4) as usize]);
+        }
+    }
+    cikti
+}
+
+/// İşlemciyle (ya da herhangi bir ekran kartıyla) kendi başına çalışan bir wgpu cihazı açar.
+/// Uyumlu mod için: Slint'in wgpu'su kullanılamadığında küp bununla çizilir.
+pub fn bagimsiz_cihaz() -> Option<(wgpu::Device, wgpu::Queue)> {
+    let ornek = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adaptor = [false, true].into_iter().find_map(|yedek| {
+        pollster::block_on(ornek.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: yedek,
+            compatible_surface: None,
+            apply_limit_buckets: false,
+        }))
+        .ok()
+    })?;
+    pollster::block_on(adaptor.request_device(&wgpu::DeviceDescriptor::default())).ok()
+}
+
+/// Ön yüzün dört kenarına yakın noktaların ekrandaki yerini hesaplar
+/// (kenar yazılarını küple birlikte hareket ettirmek için).
+pub fn kenar_etiketleri(durum: &KupDurumu, en: f32, boy: f32) -> KenarEtiketleri {
+    let (model, vp) = matrisler(durum, en / boy);
+    let mvp = vp * model;
+    let ekrana = |p: Vec3| -> (f32, f32) {
+        let c = mvp * Vec4::new(p.x, p.y, p.z, 1.0);
+        let ndc = c.truncate() / c.w;
+        ((ndc.x + 1.0) * 0.5 * en, (1.0 - ndc.y) * 0.5 * boy)
+    };
+    // Ön yüz (+Z) izleyiciye ne kadar dönük?
+    let normal = (model * Vec4::new(0.0, 0.0, 1.0, 0.0)).truncate().normalize();
+    let merkez = (model * Vec4::new(0.0, 0.0, 1.0, 1.0)).truncate();
+    let bakis = (Vec3::new(0.0, 0.0, KAMERA_Z) - merkez).normalize();
+    let gorunurluk = normal.dot(bakis).clamp(0.0, 1.0);
+
+    // Her kenar için: yazı noktası ve yazının okunma yönünü veren iki nokta.
+    let ic = 0.74; // kenardan içeri ne kadar
+    let tanim = [
+        (Vec3::new(0.0, ic, 1.0), Vec3::new(-0.5, ic, 1.0), Vec3::new(0.5, ic, 1.0)), // üst: soldan sağa
+        (Vec3::new(ic, 0.0, 1.0), Vec3::new(ic, 0.5, 1.0), Vec3::new(ic, -0.5, 1.0)), // sağ: yukarıdan aşağı
+        (Vec3::new(0.0, -ic, 1.0), Vec3::new(-0.5, -ic, 1.0), Vec3::new(0.5, -ic, 1.0)), // alt: soldan sağa
+        (Vec3::new(-ic, 0.0, 1.0), Vec3::new(-ic, -0.5, 1.0), Vec3::new(-ic, 0.5, 1.0)), // sol: aşağıdan yukarı
+    ];
+    tanim.map(|(nokta, bas, son)| {
+        let (x, y) = ekrana(nokta);
+        let (x1, y1) = ekrana(bas);
+        let (x2, y2) = ekrana(son);
+        EtiketKonumu { x, y, aci: (y2 - y1).atan2(x2 - x1).to_degrees(), gorunurluk }
+    })
+}
+
+fn golge_yuksekligi(d: &KupDurumu) -> f32 {
+    d.konum[1] - 1.45 * d.olcek
+}
+
+fn matrisler(d: &KupDurumu, oran: f32) -> (Mat4, Mat4) {
+    let donus = Quat::from_rotation_x(d.rx) * Quat::from_rotation_y(d.ry) * Quat::from_rotation_z(d.rz);
+    let model = Mat4::from_scale_rotation_translation(
+        Vec3::splat(d.olcek),
+        donus,
+        Vec3::new(d.konum[0], d.konum[1], 0.0),
+    );
+    let gorus = glam::camera::rh::view::look_at_mat4(Vec3::new(0.0, 0.0, KAMERA_Z), Vec3::ZERO, Vec3::Y);
+    // wgpu: derinlik 0..1, Y yukarı → "directx" kuralı
+    let izdusum = glam::camera::rh::proj::directx::perspective(GORUS_ACISI.to_radians(), oran, 0.1, 50.0);
+    (model, izdusum * gorus)
+}
+
+fn hedef_olustur(cihaz: &wgpu::Device, en: u32, boy: u32) -> Hedef {
+    let boyut = wgpu::Extent3d { width: en, height: boy, depth_or_array_layers: 1 };
+    let msaa = cihaz.create_texture(&wgpu::TextureDescriptor {
+        label: Some("kup-msaa"),
+        size: boyut,
+        mip_level_count: 1,
+        sample_count: ORNEK,
+        dimension: wgpu::TextureDimension::D2,
+        format: DOKU_BICIMI,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let sonuc = cihaz.create_texture(&wgpu::TextureDescriptor {
+        label: Some("kup-sonuc"),
+        size: boyut,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DOKU_BICIMI,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    Hedef {
+        en,
+        boy,
+        msaa: msaa.create_view(&Default::default()),
+        sonuc_gorunum: sonuc.create_view(&Default::default()),
+        sonuc,
+    }
+}
+
+/// 6 yüz × 4 köşe. Her yüz kendi normaline ve 0..1 uv koordinatlarına sahip.
+fn kup_modeli() -> (Vec<Kose>, Vec<u16>) {
+    // (normal, u ekseni, v ekseni) — u × v = normal olacak şekilde (saat yönünün tersi sarım)
+    let yuzler = [
+        (Vec3::Z, Vec3::X, Vec3::Y),
+        (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
+        (Vec3::X, Vec3::NEG_Z, Vec3::Y),
+        (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+        (Vec3::Y, Vec3::X, Vec3::NEG_Z),
+        (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+    ];
+    let mut koseler = Vec::with_capacity(24);
+    let mut siralar = Vec::with_capacity(36);
+    for (n, u, v) in yuzler {
+        let bas = koseler.len() as u16;
+        for (su, sv) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let p = n + u * su + v * sv;
+            koseler.push(Kose {
+                konum: p.to_array(),
+                normal: n.to_array(),
+                uv: [(su + 1.0) * 0.5, 1.0 - (sv + 1.0) * 0.5],
+            });
+        }
+        siralar.extend_from_slice(&[bas, bas + 1, bas + 2, bas, bas + 2, bas + 3]);
+    }
+    (koseler, siralar)
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn model_36_sira_24_kose() {
+        let (k, s) = kup_modeli();
+        assert_eq!(k.len(), 24);
+        assert_eq!(s.len(), 36);
+    }
+
+    #[test]
+    fn sarim_disa_bakiyor() {
+        // Her üçgenin (b-a)×(c-a) yönü yüz normaliyle aynı olmalı (saat yönünün tersi).
+        let (k, s) = kup_modeli();
+        for uc in s.chunks(3) {
+            let a = Vec3::from(k[uc[0] as usize].konum);
+            let b = Vec3::from(k[uc[1] as usize].konum);
+            let c = Vec3::from(k[uc[2] as usize].konum);
+            let n = Vec3::from(k[uc[0] as usize].normal);
+            assert!((b - a).cross(c - a).dot(n) > 0.0);
+        }
+    }
+
+    #[test]
+    fn duz_durusta_etiketler_dogru_tarafta() {
+        let e = kenar_etiketleri(&KupDurumu::default(), 1280.0, 720.0);
+        let (ust, sag, alt, sol) = (e[0], e[1], e[2], e[3]);
+        assert!(ust.y < alt.y);
+        assert!(sol.x < sag.x);
+        assert!((ust.aci).abs() < 1.0);
+        assert!((sag.aci - 90.0).abs() < 1.0);
+        assert!((sol.aci + 90.0).abs() < 1.0);
+        assert!(ust.gorunurluk > 0.99);
+    }
+
+    #[test]
+    fn ust_yuz_one_gelince_on_yuz_gorunmez() {
+        let d = KupDurumu { rx: std::f32::consts::FRAC_PI_2, ..Default::default() };
+        let e = kenar_etiketleri(&d, 1280.0, 720.0);
+        assert!(e[0].gorunurluk < 0.01);
+    }
+}

@@ -1,140 +1,218 @@
-// Tırtıl ana penceresi — v1 iskeleti.
-// Solda arkadaş listesi, sağda sohbet, altta durum çubuğu. Veriler şimdilik örnek.
+// Tırtıl ana penceresi — Küp menü.
+// 3D küp Rust + wgpu ile bir dokuya çizilir ve burada `kup-dokusu` olarak gösterilir.
+// Kenar yazıları, önizleme yüzü ve bölümler Slint ile çizilir.
 
-import { Tema, Kabarik, Cokuk, Dugme } from "tema.slint";
+import { Tema, TusSimgesi, Panel } from "tema.slint";
+import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
+export { ListeOgesi }
 
-export struct ListeOgesi {
-    id: string,
-    ad: string,
-    durum: int, // 0 çevrimiçi, 1 uzakta, 2 çevrimdışı
-    baslik: bool,
+export struct Etiket {
+    x: length,
+    y: length,
+    aci: angle,
+    gorunur: float,
+    metin: string,
+    vurgulu: bool,
+}
+
+component Izgara inherits Rectangle {
+    background: Tema.zemin;
+    for i in 64 : Rectangle {
+        x: i * 40px;
+        width: 1px;
+        height: parent.height;
+        background: Tema.izgara;
+    }
+    for i in 40 : Rectangle {
+        y: i * 40px;
+        height: 1px;
+        width: parent.width;
+        background: Tema.izgara;
+    }
+}
+
+component KenarYazisi inherits Rectangle {
+    in property <Etiket> e;
+    x: e.x - self.width / 2;
+    y: e.y - self.height / 2;
+    width: 260px;
+    height: 36px;
+    opacity: e.gorunur;
+    transform-rotation: e.aci;
+    // Hafif gölge: aynı yazının koyu kopyası
+    Text {
+        x: 2px;
+        y: 2px;
+        width: parent.width;
+        height: parent.height;
+        text: e.metin;
+        color: #0008;
+        font-size: 22px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: e.metin;
+        color: e.vurgulu ? Tema.vurgu : Tema.yazi;
+        font-size: 22px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }
 
 export component AnaPencere inherits Window {
     title: "Tırtıl";
-    preferred-width: 720px;
-    preferred-height: 480px;
-    background: Tema.pencere;
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Tema.zemin;
     default-font-family: Tema.yazi-tipi;
     default-font-size: Tema.yazi-boyutu;
 
-    // Liste Rust tarafından doldurulur (ev ağında bulunan cihazlar).
-    in-out property <[ListeOgesi]> liste: [
-        { id: "", ad: "Ev ağındaki cihazlar", durum: 0, baslik: true },
-    ];
+    // ---- Rust tarafından doldurulanlar ----
+    in property <image> kup-dokusu;
+    in property <[Etiket]> etiketler;
+    /// 0: ana küp, 1: önizleme, 2: bölüm
+    in property <int> ekran: 0;
+    in property <string> onizleme-baslik;
+    in property <[string]> onizleme-secenekler;
+    in property <[string]> onizleme-aciklamalar;
+    in property <int> onizleme-secim: 0;
+    in property <float> onizleme-gorunur: 0;
+    /// Açık bölüm: "sohbetler" vb.
+    in property <string> bolum;
+    in property <string> bolum-baslik;
+    in property <float> bolum-gorunur: 0;
+    in property <string> durum-yazisi;
+
+    // Sohbet bölümünün verileri
+    in property <[ListeOgesi]> liste;
     in-out property <string> secili-id;
-    in-out property <string> durum-cubugu: "Bağlı - Ev ağı (doğrudan)";
     in-out property <string> taslak;
-    in-out property <string> sohbet: "Tırtıl'a hoş geldin.";
+    in property <string> sohbet;
+
+    callback tus(string);
     callback gonder(string);
-    callback arkadas-ekle();
-    callback cihaz-bagla();
-    callback dosya-gonder();
 
-    VerticalLayout {
-        padding: 4px;
-        spacing: 4px;
+    public function menu-odak() {
+        ana-odak.focus();
+    }
+    public function sohbet-odak() {
+        sohbet-bolumu.odaklan();
+    }
 
-        // Araç çubuğu
-        HorizontalLayout {
-            spacing: 4px;
-            alignment: start;
-            Dugme { metin: "Arkadaş ekle"; tiklandi => { root.arkadas-ekle(); } }
-            Dugme { metin: "Cihaz bağla"; tiklandi => { root.cihaz-bagla(); } }
-            Dugme { metin: "Dosya gönder"; tiklandi => { root.dosya-gonder(); } }
+    ana-odak := FocusScope {
+        key-pressed(olay) => {
+            root.tus(olay.text);
+            accept
         }
 
-        HorizontalLayout {
-            spacing: 4px;
+        Izgara { }
 
-            // Arkadaş listesi
-            Cokuk {
-                width: 180px;
-                VerticalLayout {
-                    padding: 6px;
-                    spacing: 2px;
-                    alignment: start;
-                    for oge in root.liste : Rectangle {
-                        height: 18px;
-                        background: (!oge.baslik && oge.id == root.secili-id) ? Tema.secili : transparent;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            padding-left: oge.baslik ? 0px : 10px;
-                            if !oge.baslik : VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 8px;
-                                    height: 8px;
-                                    background: oge.durum == 0 ? Tema.cevrimici : (oge.durum == 1 ? Tema.uzakta : Tema.cevrimdisi);
-                                    border-width: 1px;
-                                    border-color: Tema.golge;
-                                }
-                            }
-                            Text {
-                                text: oge.ad;
-                                vertical-alignment: center;
-                                color: (!oge.baslik && oge.id == root.secili-id) ? Tema.secili-yazi : Tema.yazi;
-                                font-weight: oge.baslik ? 700 : 400;
-                            }
-                        }
-                        TouchArea {
-                            clicked => {
-                                if (!oge.baslik) { root.secili-id = oge.id; }
-                            }
-                        }
-                    }
-                }
-            }
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.kup-dokusu;
+            image-fit: fill;
+        }
 
-            // Sohbet alanı
+        for e in root.etiketler : KenarYazisi { e: e; }
+
+        // Önizleme yüzü: küp döndükten sonra yüzün üstünde iki alt seçenek
+        if root.onizleme-gorunur > 0.01 : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(parent.height * 0.52, 420px);
+            height: self.width;
+            opacity: root.onizleme-gorunur;
             VerticalLayout {
-                spacing: 4px;
-                Cokuk {
-                    Text {
-                        x: 8px;
-                        y: 8px;
-                        width: parent.width - 16px;
-                        text: root.sohbet;
-                        color: Tema.yazi;
-                        wrap: word-wrap;
-                    }
+                padding: 26px;
+                spacing: 14px;
+                alignment: center;
+                Text {
+                    text: root.onizleme-baslik;
+                    color: Tema.yazi;
+                    font-size: 28px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
                 }
-                HorizontalLayout {
-                    spacing: 4px;
-                    height: 32px;
-                    Cokuk {
-                        TextInput {
-                            x: 6px;
-                            width: parent.width - 12px;
-                            height: parent.height;
-                            text <=> root.taslak;
-                            color: Tema.yazi;
-                            vertical-alignment: center;
-                            accepted => { root.gonder(root.taslak); }
+                for s[i] in root.onizleme-secenekler : Rectangle {
+                    height: 58px;
+                    border-radius: 12px;
+                    background: i == root.onizleme-secim ? #F2C14E33 : #0000;
+                    border-width: i == root.onizleme-secim ? 2px : 0px;
+                    border-color: Tema.vurgu;
+                    VerticalLayout {
+                        padding-left: 14px;
+                        alignment: center;
+                        Text {
+                            text: (i == root.onizleme-secim ? "▶ " : "   ") + s;
+                            color: i == root.onizleme-secim ? Tema.vurgu : Tema.yazi;
+                            font-size: 19px;
+                            font-weight: 700;
                         }
-                    }
-                    Dugme {
-                        metin: "Gönder";
-                        height: 32px;
-                        tiklandi => { root.gonder(root.taslak); }
+                        Text {
+                            text: "     " + root.onizleme-aciklamalar[i];
+                            color: Tema.yazi-soluk;
+                            font-size: 12px;
+                        }
                     }
                 }
             }
         }
 
-        // Durum çubuğu
+        // Bölüm (tam ekran)
+        Rectangle {
+            visible: root.bolum-gorunur > 0.01;
+            opacity: root.bolum-gorunur;
+            background: #0B0822E6;
+            Text {
+                x: 24px;
+                y: 22px;
+                text: root.bolum-baslik;
+                color: Tema.vurgu;
+                font-size: 26px;
+                font-weight: 700;
+            }
+            sohbet-bolumu := SohbetBolumu {
+                visible: root.bolum == "sohbetler";
+                liste: root.liste;
+                secili-id <=> root.secili-id;
+                taslak <=> root.taslak;
+                sohbet: root.sohbet;
+                gonder(m) => { root.gonder(m); }
+            }
+        }
+
+        // Üst bilgi
+        Text {
+            x: parent.width - self.width - 22px;
+            y: 22px;
+            text: root.durum-yazisi;
+            color: Tema.yazi-soluk;
+            font-size: 13px;
+        }
+
+        // Alt tuş çubuğu
         HorizontalLayout {
-            height: 20px;
-            spacing: 2px;
-            Cokuk {
-                background: Tema.pencere;
-                Text { x: 6px; height: parent.height; text: root.durum-cubugu; color: Tema.yazi; vertical-alignment: center; }
-            }
-            Cokuk {
-                width: 70px;
-                background: Tema.pencere;
-                Text { x: 6px; height: parent.height; text: "Şifreli"; color: Tema.yazi; vertical-alignment: center; }
-            }
+            y: parent.height - 40px;
+            height: 28px;
+            alignment: center;
+            spacing: 8px;
+            if root.ekran == 0 : Text { text: "◀ ▶ ▲ ▼  Menü seçimi"; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 1 : Text { text: "▲ ▼  Seç"; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran != 2 : Rectangle { width: 14px; }
+            if root.ekran != 2 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 4px; }
+            if root.ekran != 2 : Text { text: "Geri  "; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran != 2 : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
+            if root.ekran != 2 : Text { text: "Onayla"; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 2 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 4px; }
+            if root.ekran == 2 : Text { text: "Esc  Menüye dön"; color: Tema.yazi-soluk; vertical-alignment: center; }
         }
     }
 }
