@@ -361,10 +361,22 @@ pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
         atla(p, sahne);
         return Sonuc::Gecersiz;
     }
-    let (sonuc, ekran, eski_bolum) = {
-        let mut s = sahne.borrow_mut();
-        let sonuc = s.tus(t);
-        (sonuc, s.menu.ekran, s.acik_bolum)
+    let sonuc = sahne.borrow_mut().tus(t);
+    ekrani_uygula(p, sahne);
+    sonuc
+}
+
+/// Menüyü doğrudan bir bölüme götürür (ör. kişiden "Mesaj gönder" → Sohbetler).
+pub fn bolume_gec(p: &AnaPencere, sahne: &Paylasimli, yon: Yon, secim: usize) {
+    sahne.borrow_mut().menu.ekran = Ekran::Bolum { yon, secim };
+    ekrani_uygula(p, sahne);
+}
+
+/// Menünün durumunu arayüze yansıtır (ekran, önizleme, bölüm, odak) ve canlandırmayı başlatır.
+fn ekrani_uygula(p: &AnaPencere, sahne: &Paylasimli) {
+    let (ekran, eski_bolum) = {
+        let s = sahne.borrow();
+        (s.menu.ekran, s.acik_bolum)
     };
     match ekran {
         Ekran::Ana { .. } => p.set_ekran(0),
@@ -398,7 +410,6 @@ pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
         }
     }
     canlandir(p, sahne);
-    sonuc
 }
 
 /// Açılış animasyonunu geçer (tuş ya da fare tıklaması).

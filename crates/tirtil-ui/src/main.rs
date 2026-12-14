@@ -9,16 +9,17 @@
 //! Arayüz ana iş parçacığında (Slint, wgpu ile çizim), ağ ise ayrı bir tokio çalışma ortamında döner.
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
 
+mod cihazlar;
 mod kup_menu;
 mod kup_sahnesi;
 mod yay;
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
 
-use slint::{Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
+use tirtil_contacts::{Durum, Rehber};
 use tirtil_net::{Dugum, EndpointId, Mesaj, Olay, SecretKey};
 use tirtil_settings::Ayarlar;
 use tokio::sync::mpsc;
@@ -41,15 +42,46 @@ fn anahtar_dosyasi() -> PathBuf {
     veri_klasoru().join("veri").join("anahtar.bin")
 }
 
-/// Ağda bulunan cihazların adları (id → görünen ad). Ağ ve arayüz tarafı paylaşır.
-type CihazTablosu = Arc<Mutex<BTreeMap<String, String>>>;
+/// Diğer cihazlarda görünecek ad: ayardaki ad ve bilgisayarın adı ("Faruk · MASAUSTU").
+/// Ayarda ad değiştirilmemişse sadece bilgisayarın adı.
+fn cihaz_adi(ayardaki: &str) -> String {
+    let bilgisayar = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let ad = ayardaki.trim();
+    let varsayilan = ad.is_empty() || ad == "Kullanıcı";
+    match (varsayilan, bilgisayar) {
+        (true, Some(b)) => b,
+        (true, None) => "Tırtıl cihazı".into(),
+        (false, Some(b)) => format!("{ad} · {b}"),
+        (false, None) => ad.to_string(),
+    }
+}
+
+thread_local! {
+    /// Arkadaşlar ve cihazlar denetçisi (yalnızca arayüz iş parçacığında).
+    static CIHAZLAR: RefCell<Option<cihazlar::Paylasimli>> = const { RefCell::new(None) };
+}
+
+fn cihazlarla<R>(f: impl FnOnce(&mut cihazlar::Cihazlar) -> R) -> Option<R> {
+    CIHAZLAR.with(|c| c.borrow().as_ref().map(|c| f(&mut c.borrow_mut())))
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (ayarlar, uyari) = Ayarlar::yukle_veya_varsayilan(&veri_klasoru().join("ayarlar.toml"));
     if let Some(u) = uyari {
         eprintln!("Uyarı: {u} — varsayılan ayarlarla devam ediliyor.");
     }
-    let benim_adim = ayarlar.genel.ad.clone();
+    let benim_adim = cihaz_adi(&ayarlar.genel.ad);
+    let kendi_durum = Durum::ayardan(&ayarlar.genel.acilis_durumu);
+    let rehber_yolu = veri_klasoru().join("kisiler.toml");
+    let rehber = Rehber::yukle(&rehber_yolu).unwrap_or_else(|e| {
+        eprintln!("Uyarı: {e} — kişiler listesi boş başlatılıyor.");
+        Rehber::default()
+    });
 
     // 3D küp için Slint'in wgpu ile çizmesi gerekir.
     // Ekran kartıyla açılamazsa (sürücü sorunu vb.) "uyumlu mod": pencere normal çizilir,
@@ -70,8 +102,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Ağ katmanı: ayrı tokio çalışma ortamı.
     let rt = tokio::runtime::Runtime::new()?;
     let (olay_tx, mut olay_rx) = mpsc::channel::<Olay>(64);
-    let dugum = rt.block_on(Dugum::baslat(anahtari_yukle(), ayarlar.ag.lan_kesfi, olay_tx))?;
+    let dugum = rt.block_on(Dugum::baslat(
+        anahtari_yukle(),
+        ayarlar.ag.lan_kesfi,
+        kendi_durum != Durum::Gorunmez,
+        benim_adim.clone(),
+        olay_tx,
+    ))?;
     anahtari_kaydet(dugum.gizli_anahtar());
+    // Sadece eşleşmiş ve engellenmemiş cihazlardan mesaj kabul edilir.
+    dugum.izinleri_ayarla(rehber.izinli_idler().filter_map(|i| i.parse::<EndpointId>().ok()));
+    for k in rehber.kisiler.iter().filter(|k| k.engelli) {
+        if let Ok(id) = k.id.parse::<EndpointId>() {
+            rt.block_on(dugum.engelle(id, true));
+        }
+    }
 
     let pencere = AnaPencere::new()?;
     // Geliştirici: TIRTIL_TEST_TUSLAR verilmişse açılış atlanır (testler menüden başlar).
@@ -93,8 +138,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let liste = Rc::new(VecModel::<ListeOgesi>::default());
     pencere.set_liste(ModelRc::from(liste.clone()));
-    let cihazlar: CihazTablosu = Arc::default();
-    listeyi_yenile(&pencere, &cihazlar);
+    cihazlar::PENCERE.with(|w| *w.borrow_mut() = Some(pencere.as_weak()));
+    let denetci = cihazlar::Cihazlar::yeni(
+        &pencere,
+        rehber,
+        rehber_yolu,
+        dugum.clone(),
+        rt.handle().clone(),
+        ayarlar.ag.lan_kesfi,
+        kendi_durum,
+    );
+    CIHAZLAR.with(|c| *c.borrow_mut() = Some(denetci));
+    cihazlar_baglan(&pencere, &sahne);
 
     pencere.set_sohbet(format!("Tırtıl'a hoş geldin, {benim_adim}.").into());
     let kendi_id = dugum.id().fmt_short().to_string();
@@ -104,12 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let zayif = pencere.as_weak();
         let sahne = sahne.clone();
-        pencere.on_tus(move |metin| {
-            let Some(p) = zayif.upgrade() else { return };
-            if let Some(t) = kup_sahnesi::tus_cevir(&metin) {
-                kup_sahnesi::tusa_bas(&p, &sahne, t);
-            }
-        });
+        pencere.on_tus(move |metin| tus_isle(&zayif, &sahne, &metin));
     }
 
     // Arayüz → ağ: mesaj gönder.
@@ -126,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let secili = p.get_secili_id().to_string();
             let Ok(hedef) = secili.parse::<EndpointId>() else {
-                sohbete_ekle(&p, "*** Önce soldaki listeden bir cihaz seç. ***");
+                sohbete_ekle(&p, "*** Önce soldaki listeden bir kişi seç. ***");
                 return;
             };
             sohbete_ekle(&p, &format!("Sen: {metin}"));
@@ -147,13 +197,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Ağ → arayüz: olayları işle.
     {
         let zayif = pencere.as_weak();
-        let cihazlar = cihazlar.clone();
         rt.spawn(async move {
             while let Some(olay) = olay_rx.recv().await {
-                let cihazlar = cihazlar.clone();
-                let devam = zayif
-                    .upgrade_in_event_loop(move |p| olayi_isle(&p, &cihazlar, olay))
-                    .is_ok();
+                let devam = zayif.upgrade_in_event_loop(move |p| olayi_isle(&p, olay)).is_ok();
                 if !devam {
                     break;
                 }
@@ -164,26 +210,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     pencere.invoke_menu_odak();
 
     // Geliştirici aracı: TIRTIL_TEST_TUSLAR="sag,onay,asagi,onay" — açılışta tuşları sırayla uygular
-    // (otomatik görsel testler için). Her tuş arasında 700 ms beklenir.
+    // (otomatik görsel testler için). Her tuş arasında 700 ms beklenir. Tuşlar klavyeyle aynı
+    // yoldan geçer. Rakamlar ("4") ve "sil" de kullanılabilir; "yaz=Metin" açık takma ad kutusuna
+    // metni yazıp Enter'a basar.
     if let Ok(dizi) = std::env::var("TIRTIL_TEST_TUSLAR") {
-        use kup_sahnesi::tusa_bas;
-        use kup_menu::Tus;
+        use slint::platform::Key;
         for (i, ad) in dizi.split(',').enumerate() {
-            let t = match ad.trim() {
-                "yukari" => Tus::Yukari,
-                "asagi" => Tus::Asagi,
-                "sol" => Tus::Sol,
-                "sag" => Tus::Sag,
-                "onay" => Tus::Onay,
-                "geri" => Tus::Geri,
+            let metin: String = match ad.trim() {
+                "yukari" => char::from(Key::UpArrow).into(),
+                "asagi" => char::from(Key::DownArrow).into(),
+                "sol" => char::from(Key::LeftArrow).into(),
+                "sag" => char::from(Key::RightArrow).into(),
+                "onay" => char::from(Key::Return).into(),
+                "geri" => char::from(Key::Escape).into(),
+                "sil" => char::from(Key::Backspace).into(),
+                r if r.len() == 1 && r.chars().all(|c| c.is_ascii_digit()) => r.into(),
+                r if r.starts_with("yaz=") => {
+                    let metin = r["yaz=".len()..].to_string();
+                    let zayif = pencere.as_weak();
+                    slint::Timer::single_shot(std::time::Duration::from_millis(1500 + 700 * i as u64), move || {
+                        if let Some(p) = zayif.upgrade() {
+                            let v = p.global::<CihazVeri>();
+                            v.set_takma_ad(metin.as_str().into());
+                            v.invoke_takma_ad_bitti(metin.as_str().into());
+                        }
+                    });
+                    continue;
+                }
                 _ => continue,
             };
             let zayif = pencere.as_weak();
             let sahne = sahne.clone();
             slint::Timer::single_shot(std::time::Duration::from_millis(1500 + 700 * i as u64), move || {
-                if let Some(p) = zayif.upgrade() {
-                    tusa_bas(&p, &sahne, t);
-                }
+                tus_isle(&zayif, &sahne, &metin);
             });
         }
     }
@@ -192,47 +251,95 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn olayi_isle(p: &AnaPencere, cihazlar: &CihazTablosu, olay: Olay) {
-    match olay {
-        Olay::CihazBulundu { id } => {
-            cihazlar
-                .lock()
-                .unwrap()
-                .entry(id.to_string())
-                .or_insert_with(|| format!("Cihaz {}", id.fmt_short()));
-            listeyi_yenile(p, cihazlar);
+/// Klavyeden (ya da test aracından) gelen bir tuş.
+/// "Arkadaşlar ve cihazlar" açıksa önce o bölüm işler; bölüm "menüye dön" derse küp menüye geçer.
+fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, metin: &str) {
+    let Some(p) = zayif.upgrade() else { return };
+    let onceki_bolum = p.get_bolum();
+    let bolumde = p.get_ekran() == 2 && onceki_bolum == "cihazlar" && !p.get_acilis_acik();
+    if bolumde {
+        match cihazlarla(|c| c.tus(&p, metin)) {
+            Some(cihazlar::Sonuc::Islendi) => return,
+            Some(cihazlar::Sonuc::SohbeteGit(id)) => {
+                sohbete_git(&p, sahne, id);
+                return;
+            }
+            Some(cihazlar::Sonuc::MenuyeDon) | None => {}
         }
-        Olay::CihazKayboldu { id } => {
-            cihazlar.lock().unwrap().remove(&id.to_string());
-            listeyi_yenile(p, cihazlar);
-        }
-        Olay::MesajGeldi { kimden, mesaj } => {
-            // Gönderenin adını öğrendik: listede de güncelle.
-            cihazlar.lock().unwrap().insert(kimden.to_string(), mesaj.gonderen_adi.clone());
-            listeyi_yenile(p, cihazlar);
-            sohbete_ekle(p, &format!("{}: {}", mesaj.gonderen_adi, mesaj.metin));
-        }
-        Olay::Hata(e) => eprintln!("Ağ hatası: {e}"),
+    }
+    if let Some(t) = kup_sahnesi::tus_cevir(metin) {
+        kup_sahnesi::tusa_bas(&p, sahne, t);
+    }
+    if p.get_ekran() == 2 && p.get_bolum() == "cihazlar" && !bolumde {
+        cihazlarla(|c| c.ac(&p));
     }
 }
 
-fn listeyi_yenile(p: &AnaPencere, cihazlar: &CihazTablosu) {
-    let model = p.get_liste();
-    let Some(liste) = model.as_any().downcast_ref::<VecModel<ListeOgesi>>() else { return };
-    let mut yeni = vec![ListeOgesi {
-        id: SharedString::new(),
-        ad: "Ev ağındaki cihazlar".into(),
-        durum: 0,
-        baslik: true,
-    }];
-    let tablo = cihazlar.lock().unwrap();
-    if tablo.is_empty() {
-        yeni.push(ListeOgesi { id: "".into(), ad: "(aranıyor...)".into(), durum: 2, baslik: true });
+fn sohbete_git(p: &AnaPencere, sahne: &kup_sahnesi::Paylasimli, id: String) {
+    p.set_secili_id(id.into());
+    kup_sahnesi::bolume_gec(p, sahne, kup_menu::Yon::Ust, 0);
+}
+
+/// Bölümdeki fare tıklamalarını denetçiye bağlar.
+fn cihazlar_baglan(p: &AnaPencere, sahne: &kup_sahnesi::Paylasimli) {
+    let v = p.global::<CihazVeri>();
+    {
+        let zayif = p.as_weak();
+        v.on_satir_tikla(move |i| {
+            if let Some(p) = zayif.upgrade() {
+                cihazlarla(|c| c.satir_tikla(&p, i.max(0) as usize));
+            }
+        });
     }
-    for (id, ad) in tablo.iter() {
-        yeni.push(ListeOgesi { id: id.into(), ad: ad.into(), durum: 0, baslik: false });
+    {
+        let zayif = p.as_weak();
+        let sahne = sahne.clone();
+        v.on_eylem_tikla(move |i| {
+            let Some(p) = zayif.upgrade() else { return };
+            if let Some(cihazlar::Sonuc::SohbeteGit(id)) = cihazlarla(|c| c.eylem_tikla(&p, i.max(0) as usize)) {
+                sohbete_git(&p, &sahne, id);
+            }
+        });
     }
-    liste.set_vec(yeni);
+    {
+        let zayif = p.as_weak();
+        v.on_secenek_tikla(move |i| {
+            if let Some(p) = zayif.upgrade() {
+                cihazlarla(|c| c.secenek_tikla(&p, i.max(0) as usize));
+            }
+        });
+    }
+    {
+        let zayif = p.as_weak();
+        v.on_hane_tikla(move |i| {
+            if let Some(p) = zayif.upgrade() {
+                cihazlarla(|c| c.hane_tikla(&p, i.max(0) as usize));
+            }
+        });
+    }
+    {
+        let zayif = p.as_weak();
+        v.on_takma_ad_bitti(move |metin| {
+            if let Some(p) = zayif.upgrade() {
+                cihazlarla(|c| c.takma_ad_bitti(&p, &metin));
+            }
+        });
+    }
+}
+
+fn olayi_isle(p: &AnaPencere, olay: Olay) {
+    match &olay {
+        Olay::MesajGeldi { kimden, mesaj } => {
+            let ad = cihazlarla(|c| c.gorunen_ad(kimden)).flatten().unwrap_or_else(|| mesaj.gonderen_adi.clone());
+            sohbete_ekle(p, &format!("{ad}: {}", mesaj.metin));
+        }
+        Olay::EslesmemisReddedildi { id } => {
+            eprintln!("Eşleşmemiş cihazdan gelen bağlantı reddedildi: {}", id.fmt_short());
+        }
+        Olay::Hata(e) => eprintln!("Ağ hatası: {e}"),
+        _ => {}
+    }
+    cihazlarla(|c| c.olay(p, &olay));
 }
 
 /// Sohbet alanında tutulacak en fazla satır. Eski satırlar ekrandan düşer

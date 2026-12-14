@@ -1,0 +1,356 @@
+// Arkadaşlar ve cihazlar bölümü: solda liste, sağda seçilenin ayrıntısı.
+// Üstüne açılan katmanlar: kod göster, kod gir, eşleşme sonucu, takma ad, onay, bilgi.
+// Bütün tuşlar Rust tarafında (cihazlar.rs) işlenir; burada sadece çizim ve fare tıklamaları var.
+
+import { Tema, Panel, TusSimgesi } from "tema.slint";
+
+export struct CihazSatiri {
+    // 0 başlık, 1 eylem (+ Yeni), 2 kişi, 3 yakındaki eşleşmemiş cihaz, 4 bilgi, 5 kendi durumun
+    tur: int,
+    metin: string,
+    alt: string,
+    // 0 çevrimiçi, 1 meşgul/uzakta, 2 çevrimdışı, 3 engelli
+    durum: int,
+}
+
+component DurumNoktasi inherits Rectangle {
+    in property <int> durum;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: root.durum == 0 ? Tema.cevrimici : root.durum == 1 ? Tema.uzakta : root.durum == 3 ? Tema.b-tusu : Tema.cevrimdisi;
+}
+
+// LED görünümlü hane kutusu (kod göster / kod gir).
+component Hane inherits Rectangle {
+    in property <string> rakam;
+    in property <bool> secili;
+    in property <bool> bos;
+    width: 58px;
+    height: 78px;
+    border-radius: 10px;
+    background: root.secili ? Tema.panel-acik : #120E33;
+    border-width: 2px;
+    border-color: root.secili ? Tema.vurgu : Tema.cizgi;
+    Text {
+        text: root.bos ? "·" : root.rakam;
+        color: root.bos ? Tema.cevrimdisi : Tema.vurgu;
+        font-size: 44px;
+        font-family: "Consolas";
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// İki seçenekli satır (◀ ▶ ile ya da tıklayarak seçilir).
+component IkiSecenek inherits HorizontalLayout {
+    in property <string> sol;
+    in property <string> sag;
+    in property <int> secim;
+    in property <bool> sag-tehlikeli: false;
+    callback secildi(int);
+    spacing: 14px;
+    alignment: center;
+    for s[i] in [root.sol, root.sag] : Rectangle {
+        width: 190px;
+        height: 46px;
+        border-radius: 10px;
+        background: i == root.secim ? (i == 1 && root.sag-tehlikeli ? #C8374A55 : #F2C14E33) : #0000;
+        border-width: 2px;
+        border-color: i == root.secim ? (i == 1 && root.sag-tehlikeli ? Tema.b-tusu : Tema.vurgu) : Tema.cizgi;
+        Text {
+            text: s;
+            color: i == root.secim ? Tema.yazi : Tema.yazi-soluk;
+            font-size: 16px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            clicked => { root.secildi(i); }
+        }
+    }
+}
+
+// Bölümün bütün verisi: Rust tarafı bu global üzerinden okur/yazar.
+export global CihazVeri {
+    in-out property <[CihazSatiri]> satirlar;
+    in-out property <int> secim;
+    in-out property <int> odak;
+    in-out property <string> detay-baslik;
+    in-out property <string> detay-bilgi;
+    in-out property <[string]> eylemler;
+    in-out property <int> tehlikeli-eylem: -1;
+    in-out property <int> eylem-secim;
+    in-out property <int> katman;
+    in-out property <string> katman-baslik;
+    in-out property <string> katman-yazi;
+    in-out property <string> kod;
+    in-out property <float> kod-kalan;
+    in-out property <string> kod-sure;
+    in-out property <[int]> haneler: [-1, -1, -1, -1, -1, -1];
+    in-out property <int> hane-secim;
+    in-out property <bool> bekliyor;
+    in-out property <int> secenek;
+    in-out property <string> takma-ad;
+    callback satir-tikla(int);
+    callback eylem-tikla(int);
+    callback secenek-tikla(int);
+    callback hane-tikla(int);
+    callback takma-ad-bitti(string);
+}
+
+export component CihazlarBolumu inherits Rectangle {
+    public function takma-ad-odak() {
+        girdi.focus();
+    }
+
+    HorizontalLayout {
+        padding: 24px;
+        padding-top: 70px;
+        padding-bottom: 56px;
+        spacing: 16px;
+
+        // ---- Liste ----
+        Panel {
+            width: 320px;
+            Flickable {
+                x: 10px;
+                y: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 20px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: start;
+                    for s[i] in CihazVeri.satirlar : Rectangle {
+                        height: s.tur == 0 ? 30px : s.tur == 5 ? 46px : 36px;
+                        border-radius: 8px;
+                        property <bool> secili: i == CihazVeri.secim && CihazVeri.katman == 0;
+                        background: self.secili ? (CihazVeri.odak == 0 ? Tema.cizgi : Tema.panel-acik) : (s.tur == 1 ? #F2C14E1F : transparent);
+                        border-width: s.tur == 1 ? 1px : 0px;
+                        border-color: Tema.vurgu;
+                        HorizontalLayout {
+                            padding-left: s.tur == 0 ? 4px : 10px;
+                            padding-right: 10px;
+                            spacing: 9px;
+                            if s.tur == 2 || s.tur == 3 : VerticalLayout {
+                                alignment: center;
+                                DurumNoktasi { durum: s.tur == 3 ? 2 : s.durum; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Text {
+                                    text: s.tur == 5 ? "Durumun" : s.metin;
+                                    color: s.tur == 0 ? Tema.yazi-soluk : s.tur == 1 ? Tema.vurgu : s.tur == 3 || s.tur == 4 ? Tema.yazi-soluk : Tema.yazi;
+                                    font-size: s.tur == 0 ? 11px : 14px;
+                                    font-weight: s.tur == 0 || s.tur == 1 ? 700 : 400;
+                                    letter-spacing: s.tur == 0 ? 1.5px : 0px;
+                                    overflow: elide;
+                                }
+                                if s.tur == 5 : Text {
+                                    text: (secili ? "◀  " : "") + s.metin + (secili ? "  ▶" : "");
+                                    color: Tema.vurgu;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                }
+                            }
+                            if s.alt != "" && s.tur != 5 : Text {
+                                text: s.alt;
+                                color: s.durum == 3 ? Tema.b-tusu : Tema.yazi-soluk;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
+                            }
+                        }
+                        TouchArea {
+                            clicked => { CihazVeri.satir-tikla(i); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Ayrıntı ----
+        Panel {
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                alignment: start;
+                Text {
+                    text: CihazVeri.detay-baslik;
+                    color: Tema.yazi;
+                    font-size: 22px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: CihazVeri.detay-bilgi;
+                    color: Tema.yazi-soluk;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 6px; }
+                for e[i] in CihazVeri.eylemler : Rectangle {
+                    height: 38px;
+                    border-radius: 8px;
+                    property <bool> secili: CihazVeri.odak == 1 && i == CihazVeri.eylem-secim && CihazVeri.katman == 0;
+                    property <bool> tehlikeli: i == CihazVeri.tehlikeli-eylem;
+                    background: self.secili ? (self.tehlikeli ? #C8374A55 : Tema.cizgi) : #FFFFFF08;
+                    border-width: self.secili ? 1px : 0px;
+                    border-color: self.tehlikeli ? Tema.b-tusu : Tema.vurgu;
+                    Text {
+                        x: 14px;
+                        height: parent.height;
+                        text: (secili ? "▶ " : "   ") + e;
+                        color: tehlikeli ? #F09595 : (secili ? Tema.yazi : Tema.yazi-soluk);
+                        font-size: 14px;
+                        font-weight: secili ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => { CihazVeri.eylem-tikla(i); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Katmanlar ----
+    Rectangle {
+        visible: CihazVeri.katman != 0;
+        background: #05031AD0;
+        TouchArea {
+            clicked => { if (CihazVeri.katman == 6) { CihazVeri.secenek-tikla(0); } }
+        }
+        Panel {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - 10px;
+            width: min(parent.width - 80px, 560px);
+            height: icerik.preferred-height;
+            icerik := VerticalLayout {
+                padding: 28px;
+                spacing: 16px;
+                Text {
+                    text: CihazVeri.katman-baslik;
+                    color: Tema.vurgu;
+                    font-size: 20px;
+                    font-weight: 700;
+                    letter-spacing: 2px;
+                    horizontal-alignment: center;
+                }
+                if CihazVeri.katman-yazi != "" : Text {
+                    text: CihazVeri.katman-yazi;
+                    color: Tema.yazi;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+
+                // 1: kod göster
+                if CihazVeri.katman == 1 : HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    for h in CihazVeri.haneler : Hane {
+                        rakam: h;
+                        bos: h < 0;
+                        secili: false;
+                    }
+                }
+                if CihazVeri.katman == 1 : VerticalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Tema.panel-acik;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(CihazVeri.kod-kalan, 0, 1);
+                            border-radius: 3px;
+                            background: CihazVeri.kod-kalan < 0.2 ? Tema.b-tusu : Tema.yazi-soluk;
+                        }
+                    }
+                    Text {
+                        text: CihazVeri.kod-sure + " kaldı · 3 yanlış denemede kod iptal olur";
+                        color: Tema.yazi-soluk;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                // 2: kod gir
+                if CihazVeri.katman == 2 : HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    for h[i] in CihazVeri.haneler : Hane {
+                        rakam: h < 0 ? "" : h;
+                        bos: h < 0;
+                        secili: i == CihazVeri.hane-secim && !CihazVeri.bekliyor;
+                        TouchArea { clicked => { CihazVeri.hane-tikla(i); } }
+                    }
+                }
+                if CihazVeri.katman == 2 : Text {
+                    text: CihazVeri.bekliyor ? "Bağlanıyor…" : "Rakamları yaz ya da ▲ ▼ ile seç, ◀ ▶ ile hane değiştir";
+                    color: Tema.yazi-soluk;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+
+                // 3: eşleşme sonucu (tür seçimi)
+                if CihazVeri.katman == 3 : IkiSecenek {
+                    sol: "Benim cihazım";
+                    sag: "Arkadaş";
+                    secim: CihazVeri.secenek;
+                    secildi(i) => { CihazVeri.secenek-tikla(i); }
+                }
+
+                // 4: takma ad
+                Rectangle {
+                    visible: CihazVeri.katman == 4;
+                    height: CihazVeri.katman == 4 ? 44px : 0px;
+                    border-radius: 10px;
+                    background: Tema.panel-acik;
+                    border-width: 2px;
+                    border-color: Tema.vurgu;
+                    girdi := TextInput {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        text <=> CihazVeri.takma-ad;
+                        color: Tema.yazi;
+                        font-size: 16px;
+                        vertical-alignment: center;
+                        accepted => { CihazVeri.takma-ad-bitti(self.text); }
+                    }
+                }
+
+                // 5: onay
+                if CihazVeri.katman == 5 : IkiSecenek {
+                    sol: "Vazgeç";
+                    sag: "Evet, kaldır";
+                    secim: CihazVeri.secenek;
+                    sag-tehlikeli: true;
+                    secildi(i) => { CihazVeri.secenek-tikla(i); }
+                }
+
+                // Tuş açıklamaları
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    if CihazVeri.katman != 1 && !(CihazVeri.katman == 2 && CihazVeri.bekliyor) : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 2px; }
+                    if CihazVeri.katman != 1 && !(CihazVeri.katman == 2 && CihazVeri.bekliyor) : Text {
+                        text: CihazVeri.katman == 2 ? "Eşleş   " : CihazVeri.katman == 4 ? "Enter  Kaydet   " : CihazVeri.katman == 6 ? "Tamam   " : "Onayla   ";
+                        color: Tema.yazi-soluk;
+                        vertical-alignment: center;
+                    }
+                    if CihazVeri.katman != 6 && CihazVeri.katman != 3 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 2px; }
+                    if CihazVeri.katman != 6 && CihazVeri.katman != 3 : Text {
+                        text: CihazVeri.katman == 1 ? "Esc  Kodu iptal et" : "Esc  Vazgeç";
+                        color: Tema.yazi-soluk;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

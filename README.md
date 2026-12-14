@@ -60,7 +60,10 @@ Windows `%APPDATA%\Tirtil` · Mac `~/Library/Application Support/Tirtil` · Linu
 cp ayarlar.ornek.toml ayarlar.toml   # bulunulan klasörde ayarlar.toml varsa o kullanılır
 cargo run -p tirtil-ui
 ```
-Ağdaki bir Tırtıl'a test mesajı: `cargo run -p tirtil-net --example test_mesaji -- "Merhaba"`
+Ağdaki bir Tırtıl'a test mesajı (önce o cihazda *Arkadaşlar ve cihazlar → Yeni cihaz eşleştir → Kodu göster*):
+`cargo run -p tirtil-net --example test_mesaji -- 482917 "Merhaba"`
+
+Eşleşmiş kişiler `kisiler.toml` dosyasında durur (ayar dosyasıyla aynı klasörde).
 
 ## Yeni sürüm yayınlamak
 GitHub'da **Releases → Draft a new release** → yeni etiket (ör. `v0.1.1`) → **Publish release**.

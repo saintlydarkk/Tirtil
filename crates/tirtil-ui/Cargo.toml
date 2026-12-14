@@ -13,6 +13,7 @@ path = "src/main.rs"
 slint = { workspace = true, features = ["unstable-wgpu-30", "renderer-femtovg-wgpu"] }
 tirtil-kup = { path = "../tirtil-kup" }
 tirtil-ses = { path = "../tirtil-ses" }
+tirtil-contacts = { path = "../tirtil-contacts" }
 wgpu = "30"
 tirtil-settings = { path = "../tirtil-settings" }
 tirtil-net = { path = "../tirtil-net" }
