@@ -1,0 +1,19 @@
+[package]
+name = "tirtil-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "tirtil"
+path = "src/main.rs"
+
+[dependencies]
+slint.workspace = true
+tirtil-settings = { path = "../tirtil-settings" }
+tirtil-net = { path = "../tirtil-net" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+
+[build-dependencies]
+slint-build.workspace = true

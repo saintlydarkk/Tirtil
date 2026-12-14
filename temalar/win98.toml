@@ -1,0 +1,25 @@
+# Tema: Win98 grisi (varsayılan)
+# Renkler #RRGGBB biçiminde. Kendi temanı yapmak için bu dosyayı kopyala.
+
+ad = "Win98 grisi"
+yazar = "Tırtıl"
+
+[renk]
+pencere = "#C0C0C0"
+baslik = "#000080"
+baslik_yazi = "#FFFFFF"
+icerik = "#FFFFFF"
+yazi = "#000000"
+golge = "#404040"
+yari_golge = "#808080"
+isik = "#FFFFFF"
+secili = "#000080"
+secili_yazi = "#FFFFFF"
+cevrimici = "#00C000"
+uzakta = "#FFD000"
+cevrimdisi = "#808080"
+masaustu = "#008080"
+
+[yazi_tipi]
+aile = "Tahoma"
+boyut = 12

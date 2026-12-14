@@ -1,0 +1,48 @@
+# Tırtıl ayar dosyası
+# Bu dosyayı "ayarlar.toml" adıyla kopyala ve istediğin satırı değiştir.
+# Yazmadığın her ayar varsayılan değerini kullanır.
+
+[genel]
+# Görünen adın
+ad = "Faruk"
+# Arayüz dili: "tr" veya "en"
+dil = "tr"
+# Kullanılacak tema (temalar/ klasöründeki dosya adı, uzantısız)
+tema = "win98"
+# Açılışta durumun: "cevrimici", "mesgul", "uzakta", "gorunmez"
+acilis_durumu = "cevrimici"
+# "Okundu" bilgisi gönderilsin mi
+okundu_bilgisi = true
+
+[aktarim]
+# Aktarımlar sırayla mı (TeraCopy gibi) yoksa aynı anda mı çalışsın
+sirali_kuyruk = true
+# Aynı anda en fazla kaç aktarım (sıralı kuyruk kapalıysa)
+eszamanli_aktarim = 2
+# Gelen dosyaların kaydedileceği klasör (boşsa İndirilenler)
+indirme_klasoru = ""
+# Bitince doğrulama (BLAKE3) — kapatılamaz, sadece bilgi amaçlı gösterilir
+# dogrulama = true
+# Hatalı dosyada kaç kez yeniden denensin
+yeniden_deneme = 3
+
+[ag]
+# Ev ağında otomatik cihaz bulma
+lan_kesfi = true
+# Relay listesi (v2'de dolacak). Sırayla denenir.
+relaylar = []
+
+[bildirim]
+ses = true
+mesaj_onizleme = true
+
+[gelistirici]
+# Bu bölüm uygulamada "Geliştirici ayarları" ekranıdır.
+acik = false
+# Log seviyesi: "hata", "uyari", "bilgi", "ayrinti", "iz"
+log_seviyesi = "bilgi"
+# Ağ simülatörü: yapay gecikme (ms) ve paket kaybı (%)
+yapay_gecikme_ms = 0
+yapay_paket_kaybi = 0.0
+# Güvenli mod: temalar ve eklentiler olmadan başlar
+guvenli_mod = false

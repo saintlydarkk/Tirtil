@@ -1,0 +1,7 @@
+/target
+**/*.rs.bk
+# Kişisel ayarlar ve veriler depoya girmez
+ayarlar.toml
+veri/
+*.db
+*.log

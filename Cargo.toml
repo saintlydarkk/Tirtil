@@ -1,0 +1,35 @@
+# Tırtıl — Rust workspace kökü
+# Her modül crates/ altında kendi kutusunda durur. Birini değiştirmek diğerini bozmaz.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/tirtil-core",      # kimlik, profil, cihaz zinciri
+    "crates/tirtil-contacts",  # arkadaşlar, engelleme, çevrimiçi durumu
+    "crates/tirtil-net",       # iroh, LAN keşfi, relay listesi
+    "crates/tirtil-netinfo",   # ağ bilgisi paneli ölçümleri
+    "crates/tirtil-files",     # TeraCopy tarzı aktarım kuyruğu
+    "crates/tirtil-store",     # şifreli SQLite
+    "crates/tirtil-settings",  # katmanlı ayarlar (varsayılan → ayarlar.toml → geliştirici)
+    "crates/tirtil-crypto",    # MLS + kuantum sonrası (v2+)
+    "crates/tirtil-voice",     # ses hattı (v1.5)
+    "crates/tirtil-ui",        # Slint arayüzü + temalar (çalıştırılabilir program)
+    "crates/tirtil-relay",     # sunucu: Oracle / VENTUNO Q / Pi Zero WH (v2)
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["TheFaruqu"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+slint = "1.19"
+slint-build = "1.19"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

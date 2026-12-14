@@ -1,0 +1,56 @@
+// Tema — Win98 grisi (varsayılan). İleride temalar/*.toml dosyalarından Rust tarafında doldurulacak.
+
+export global Tema {
+    in-out property <color> pencere: #c0c0c0;
+    in-out property <color> baslik: #000080;
+    in-out property <color> baslik-yazi: #ffffff;
+    in-out property <color> icerik: #ffffff;
+    in-out property <color> yazi: #000000;
+    in-out property <color> golge: #404040;
+    in-out property <color> yari-golge: #808080;
+    in-out property <color> isik: #ffffff;
+    in-out property <color> secili: #000080;
+    in-out property <color> secili-yazi: #ffffff;
+    in-out property <color> cevrimici: #00c000;
+    in-out property <color> uzakta: #ffd000;
+    in-out property <color> cevrimdisi: #808080;
+    in-out property <string> yazi-tipi: "Tahoma";
+    in-out property <length> yazi-boyutu: 12px;
+}
+
+// Dışa doğru kabartmalı çerçeve (pencere, düğme)
+export component Kabarik inherits Rectangle {
+    background: Tema.pencere;
+    Rectangle { x: 0; y: 0; width: parent.width; height: 2px; background: Tema.isik; }
+    Rectangle { x: 0; y: 0; width: 2px; height: parent.height; background: Tema.isik; }
+    Rectangle { x: 0; y: parent.height - 2px; width: parent.width; height: 2px; background: Tema.golge; }
+    Rectangle { x: parent.width - 2px; y: 0; width: 2px; height: parent.height; background: Tema.golge; }
+    @children
+}
+
+// İçe doğru çökük çerçeve (metin kutusu, liste)
+export component Cokuk inherits Rectangle {
+    background: Tema.icerik;
+    Rectangle { x: 0; y: 0; width: parent.width; height: 2px; background: Tema.yari-golge; }
+    Rectangle { x: 0; y: 0; width: 2px; height: parent.height; background: Tema.yari-golge; }
+    Rectangle { x: 0; y: parent.height - 2px; width: parent.width; height: 2px; background: Tema.isik; }
+    Rectangle { x: parent.width - 2px; y: 0; width: 2px; height: parent.height; background: Tema.isik; }
+    @children
+}
+
+export component Dugme inherits Kabarik {
+    in property <string> metin;
+    callback tiklandi();
+    min-width: max(72px, yazi.preferred-width + 20px);
+    preferred-width: self.min-width;
+    height: 24px;
+    yazi := Text {
+        text: root.metin;
+        color: Tema.yazi;
+        font-family: Tema.yazi-tipi;
+        font-size: Tema.yazi-boyutu;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.tiklandi(); } }
+}
