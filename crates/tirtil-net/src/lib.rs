@@ -30,6 +30,9 @@ pub const ALPN: &[u8] = b"tirtil/mesaj/1";
 /// Dosyalar bu yoldan değil, ayrı aktarım hattından gider.
 pub const EN_BUYUK_MESAJ: usize = 64 * 1024;
 
+/// Bir cihaza bağlanmak için en fazla bu kadar beklenir.
+const BAGLANTI_ZAMAN_ASIMI: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// mDNS'te Tırtıl cihazlarını diğer iroh uygulamalarından ayıran servis adı.
 const MDNS_SERVIS_ADI: &str = "tirtil";
 
@@ -174,19 +177,19 @@ impl Dugum {
     }
 
     async fn baglanti_al(&self, hedef: EndpointAddr) -> Result<iroh::endpoint::Connection> {
-        let mut tablo = self.baglantilar.lock().await;
-        if let Some(b) = tablo.get(&hedef.id) {
+        // Kilit sadece tabloya bakarken tutulur; bağlanırken bırakılır.
+        // Böylece ulaşılamayan bir cihaz, diğer cihazlara giden mesajları bekletmez.
+        if let Some(b) = self.baglantilar.lock().await.get(&hedef.id) {
             if b.close_reason().is_none() {
                 return Ok(b.clone());
             }
         }
         let id = hedef.id;
-        let b = self
-            .endpoint
-            .connect(hedef, ALPN)
+        let b = tokio::time::timeout(BAGLANTI_ZAMAN_ASIMI, self.endpoint.connect(hedef, ALPN))
             .await
+            .context("cihaz zamanında yanıt vermedi")?
             .context("cihaza bağlanılamadı")?;
-        tablo.insert(id, b.clone());
+        self.baglantilar.lock().await.insert(id, b.clone());
         Ok(b)
     }
 

@@ -1,3 +1,6 @@
+// Yayın sürümünde Windows'ta arkada siyah konsol penceresi açılmasın.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 //! Tırtıl — çalıştırılabilir program.
 //!
 //! v1 bu aşamada:
@@ -9,7 +12,7 @@
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -20,14 +23,27 @@ use tokio::sync::mpsc;
 
 slint::include_modules!();
 
-const VERI_KLASORU: &str = "veri";
-const ANAHTAR_DOSYASI: &str = "veri/anahtar.bin";
+/// Ayarların ve cihaz kimliğinin durduğu klasör.
+///
+/// - Bulunulan klasörde `ayarlar.toml` varsa (geliştirme: `cargo run`) orası kullanılır.
+/// - Yoksa işletim sisteminin kullanıcı veri klasörü:
+///   Windows `%APPDATA%\\Tirtil`, Mac `~/Library/Application Support/Tirtil`, Linux `~/.local/share/Tirtil`.
+fn veri_klasoru() -> PathBuf {
+    if Path::new("ayarlar.toml").exists() {
+        return PathBuf::from(".");
+    }
+    dirs::data_dir().map(|d| d.join("Tirtil")).unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn anahtar_dosyasi() -> PathBuf {
+    veri_klasoru().join("veri").join("anahtar.bin")
+}
 
 /// Ağda bulunan cihazların adları (id → görünen ad). Ağ ve arayüz tarafı paylaşır.
 type CihazTablosu = Arc<Mutex<BTreeMap<String, String>>>;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (ayarlar, uyari) = Ayarlar::yukle_veya_varsayilan(Path::new("ayarlar.toml"));
+    let (ayarlar, uyari) = Ayarlar::yukle_veya_varsayilan(&veri_klasoru().join("ayarlar.toml"));
     if let Some(u) = uyari {
         eprintln!("Uyarı: {u} — varsayılan ayarlarla devam ediliyor.");
     }
@@ -149,28 +165,46 @@ fn listeyi_yenile(p: &AnaPencere, cihazlar: &CihazTablosu) {
         yeni.push(ListeOgesi { id: id.into(), ad: ad.into(), durum: 0, baslik: false });
     }
     liste.set_vec(yeni);
-    let _ = model.row_count();
 }
 
+/// Sohbet alanında tutulacak en fazla satır. Eski satırlar ekrandan düşer
+/// (kalıcı geçmiş, şifreli veritabanı adımında gelecek).
+const EN_FAZLA_SATIR: usize = 500;
+
 fn sohbete_ekle(p: &AnaPencere, satir: &str) {
-    p.set_sohbet(format!("{}\n{}", p.get_sohbet(), satir).into());
+    let mevcut = p.get_sohbet();
+    let mut satirlar: Vec<&str> = mevcut.lines().collect();
+    satirlar.push(satir);
+    let bas = satirlar.len().saturating_sub(EN_FAZLA_SATIR);
+    p.set_sohbet(satirlar[bas..].join("\n").into());
 }
 
 /// Cihazın kalıcı kimliğini okur. Yoksa `None` döner ve yenisi üretilir.
 /// Not: v1 geliştirme sürümünde düz dosyada; sonraki adımda işletim sisteminin anahtar kasasına taşınacak.
 fn anahtari_yukle() -> Option<SecretKey> {
-    let baytlar = std::fs::read(ANAHTAR_DOSYASI).ok()?;
+    let baytlar = std::fs::read(anahtar_dosyasi()).ok()?;
     let dizi: [u8; 32] = baytlar.try_into().ok()?;
     Some(SecretKey::from_bytes(&dizi))
 }
 
 fn anahtari_kaydet(anahtar: &SecretKey) {
-    if Path::new(ANAHTAR_DOSYASI).exists() {
+    let dosya = anahtar_dosyasi();
+    if dosya.exists() {
         return;
     }
-    if std::fs::create_dir_all(VERI_KLASORU).is_ok() {
-        if let Err(e) = std::fs::write(ANAHTAR_DOSYASI, anahtar.to_bytes()) {
+    if let Some(klasor) = dosya.parent() {
+        let _ = std::fs::create_dir_all(klasor);
+    }
+    {
+        if let Err(e) = std::fs::write(&dosya, anahtar.to_bytes()) {
             eprintln!("Uyarı: cihaz kimliği kaydedilemedi: {e}");
+            return;
+        }
+        // Mac/Linux: kimlik dosyasını sadece bu kullanıcı okuyabilsin.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&dosya, std::fs::Permissions::from_mode(0o600));
         }
     }
 }

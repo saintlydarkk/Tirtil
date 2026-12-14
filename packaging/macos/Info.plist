@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Tırtıl</string>
+    <key>CFBundleDisplayName</key>
+    <string>Tırtıl</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.saintlydarkk.tirtil</string>
+    <key>CFBundleExecutable</key>
+    <string>tirtil</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__SURUM__</string>
+    <key>CFBundleVersion</key>
+    <string>__SURUM__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- Ev ağında cihaz bulmak için macOS'un istediği açıklama ve mDNS servis adı -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Tırtıl, ev ağındaki diğer Tırtıl cihazlarını bulmak ve onlarla mesajlaşmak için yerel ağa erişir.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_tirtil._udp</string>
+    </array>
+</dict>
+</plist>

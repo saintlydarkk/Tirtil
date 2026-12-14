@@ -41,7 +41,26 @@ Tirtil/
 Bozulan bir ayar uygulamayı çökertmez: hatalı satır uyarı verir ve varsayılan kullanılır.
 Şifreleme ve kimlik doğrulama hiçbir ayarla kapatılamaz.
 
-## Çalıştırma (henüz derlenmedi)
+## Kurulum
+[Releases](https://github.com/saintlydarkk/Tirtil/releases) sayfasından işletim sistemine uygun dosyayı indir:
+
+| Sistem | Dosya | Not |
+|---|---|---|
+| Windows | `Tirtil-Windows-x64-Kurulum.exe` | SmartScreen uyarısında **Ek bilgi → Yine de çalıştır** |
+| Mac (Apple Silicon) | `Tirtil-Mac-AppleSilicon.dmg` | Tırtıl'ı Uygulamalar'a sürükle; ilk açılışta **sağ tık → Aç** |
+| Linux / Steam Deck | `Tirtil-Linux-x64.tar.gz` | Aç, içindeki `tirtil` dosyasını çalıştır |
+
+İlk açılışta ev ağı izni istenir; izin vermezsen cihazlar birbirini göremez.
+
+Ayarlar ve cihaz kimliği şu klasörde durur:
+Windows `%APPDATA%\Tirtil` · Mac `~/Library/Application Support/Tirtil` · Linux `~/.local/share/Tirtil`
+
+## Kaynaktan derleme
 ```
+cp ayarlar.ornek.toml ayarlar.toml   # bulunulan klasörde ayarlar.toml varsa o kullanılır
 cargo run -p tirtil-ui
 ```
+Ağdaki bir Tırtıl'a test mesajı: `cargo run -p tirtil-net --example test_mesaji -- "Merhaba"`
+
+## Yeni sürüm yayınlamak
+`git tag v0.1.1 && git push origin v0.1.1` — GitHub Actions üç kurulum dosyasını üretip Releases'e koyar.

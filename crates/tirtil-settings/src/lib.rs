@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ayarlar {
     pub genel: Genel,
@@ -18,18 +18,6 @@ pub struct Ayarlar {
     pub ag: Ag,
     pub bildirim: Bildirim,
     pub gelistirici: Gelistirici,
-}
-
-impl Default for Ayarlar {
-    fn default() -> Self {
-        Self {
-            genel: Genel::default(),
-            aktarim: Aktarim::default(),
-            ag: Ag::default(),
-            bildirim: Bildirim::default(),
-            gelistirici: Gelistirici::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
