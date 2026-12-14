@@ -9,6 +9,7 @@
 //! Arayüz ana iş parçacığında (Slint, wgpu ile çizim), ağ ise ayrı bir tokio çalışma ortamında döner.
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
 
+mod aktarimlar;
 mod cihazlar;
 mod kup_menu;
 mod kup_sahnesi;
@@ -68,6 +69,20 @@ thread_local! {
 
 fn cihazlarla<R>(f: impl FnOnce(&mut cihazlar::Cihazlar) -> R) -> Option<R> {
     CIHAZLAR.with(|c| c.borrow().as_ref().map(|c| f(&mut c.borrow_mut())))
+}
+
+thread_local! {
+    /// Dosya gönder / Aktarım geçmişi denetçisi (yalnızca arayüz iş parçacığında).
+    static AKTARIMLAR: RefCell<Option<aktarimlar::Paylasimli>> = const { RefCell::new(None) };
+}
+
+fn aktarimlarla<R>(f: impl FnOnce(&mut aktarimlar::Aktarimlar) -> R) -> Option<R> {
+    AKTARIMLAR.with(|c| c.borrow().as_ref().map(|c| f(&mut c.borrow_mut())))
+}
+
+/// Bölüm kimliği bu denetçilerden birine mi ait?
+fn aktarim_bolumu(bolum: &str) -> bool {
+    bolum == "dosya-gonder" || bolum == "aktarim-gecmisi"
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -163,6 +178,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     CIHAZLAR.with(|c| *c.borrow_mut() = Some(denetci));
     cihazlar_baglan(&pencere, &sahne);
+    let sinir = if ayarlar.aktarim.sirali_kuyruk { 1 } else { ayarlar.aktarim.eszamanli_aktarim.max(1) as usize };
+    let aktarim = aktarimlar::Aktarimlar::yeni(
+        &pencere,
+        dugum.clone(),
+        veri_klasoru().join("aktarimlar.toml"),
+        sinir,
+        Box::new(|id| cihazlarla(|c| c.gorunen_ad(id)).flatten()),
+        Box::new(|| cihazlarla(|c| c.alicilar()).unwrap_or_default()),
+    );
+    AKTARIMLAR.with(|c| *c.borrow_mut() = Some(aktarim));
+    aktarimlar_baglan(&pencere);
 
     pencere.set_sohbet(format!("Tırtıl'a hoş geldin, {benim_adim}.").into());
     let kendi_id = dugum.id().fmt_short().to_string();
@@ -238,6 +264,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "geri" => char::from(Key::Escape).into(),
                 "sil" => char::from(Key::Backspace).into(),
                 r if r.len() == 1 && r.chars().all(|c| c.is_ascii_digit()) => r.into(),
+                r if r.starts_with("dosya=") => {
+                    let yol = PathBuf::from(&r["dosya=".len()..]);
+                    let zayif = pencere.as_weak();
+                    slint::Timer::single_shot(std::time::Duration::from_millis(1500 + 700 * i as u64), move || {
+                        if let Some(p) = zayif.upgrade() {
+                            aktarimlarla(|a| a.ekle(&p, vec![yol]));
+                        }
+                    });
+                    continue;
+                }
                 r if r.starts_with("yaz=") => {
                     let metin = r["yaz=".len()..].to_string();
                     let zayif = pencere.as_weak();
@@ -268,7 +304,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// "Arkadaşlar ve cihazlar" açıksa önce o bölüm işler; bölüm "menüye dön" derse küp menüye geçer.
 fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, metin: &str) {
     let Some(p) = zayif.upgrade() else { return };
+    // Gelen dosya teklifi açıksa tuşlar önce ona gider.
+    if aktarimlarla(|a| a.teklif_acik()).unwrap_or(false) {
+        aktarimlarla(|a| a.teklif_tus(&p, metin));
+        return;
+    }
     let onceki_bolum = p.get_bolum();
+    let aktarimda = p.get_ekran() == 2 && aktarim_bolumu(&onceki_bolum) && !p.get_acilis_acik();
+    if aktarimda && aktarimlarla(|a| a.tus(&p, metin)).unwrap_or(false) {
+        return;
+    }
     let bolumde = p.get_ekran() == 2 && onceki_bolum == "cihazlar" && !p.get_acilis_acik();
     if bolumde {
         match cihazlarla(|c| c.tus(&p, metin)) {
@@ -285,6 +330,10 @@ fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, me
     }
     if p.get_ekran() == 2 && p.get_bolum() == "cihazlar" && !bolumde {
         cihazlarla(|c| c.ac(&p));
+    }
+    let bolum = p.get_bolum();
+    if p.get_ekran() == 2 && aktarim_bolumu(&bolum) && (!aktarimda || bolum != onceki_bolum) {
+        aktarimlarla(|a| a.ac(&p, bolum == "aktarim-gecmisi"));
     }
 }
 
@@ -340,6 +389,41 @@ fn cihazlar_baglan(p: &AnaPencere, sahne: &kup_sahnesi::Paylasimli) {
     }
 }
 
+/// Dosya gönder / geçmiş bölümündeki ve teklif penceresindeki fare tıklamaları.
+fn aktarimlar_baglan(p: &AnaPencere) {
+    let v = p.global::<AktarimVeri>();
+    let z = p.as_weak();
+    v.on_satir_tikla(move |i| {
+        if let Some(p) = z.upgrade() {
+            aktarimlarla(|a| a.satir_tikla(&p, i.max(0) as usize));
+        }
+    });
+    let z = p.as_weak();
+    v.on_eylem_tikla(move |i| {
+        if let Some(p) = z.upgrade() {
+            aktarimlarla(|a| a.eylem_tikla(&p, i.max(0) as usize));
+        }
+    });
+    let z = p.as_weak();
+    v.on_yeni_tikla(move |i| {
+        if let Some(p) = z.upgrade() {
+            aktarimlarla(|a| a.yeni_tikla(&p, i.max(0) as usize));
+        }
+    });
+    let z = p.as_weak();
+    v.on_secenek_tikla(move |i| {
+        if let Some(p) = z.upgrade() {
+            aktarimlarla(|a| a.secenek_tikla(&p, i.max(0) as usize));
+        }
+    });
+    let z = p.as_weak();
+    p.global::<TeklifVeri>().on_tikla(move |i| {
+        if let Some(p) = z.upgrade() {
+            aktarimlarla(|a| a.teklif_tikla(&p, i.max(0) as usize));
+        }
+    });
+}
+
 fn olayi_isle(p: &AnaPencere, olay: Olay) {
     match &olay {
         Olay::MesajGeldi { kimden, mesaj } => {
@@ -353,6 +437,7 @@ fn olayi_isle(p: &AnaPencere, olay: Olay) {
         _ => {}
     }
     cihazlarla(|c| c.olay(p, &olay));
+    aktarimlarla(|a| a.olay(p, &olay));
 }
 
 /// Sohbet alanında tutulacak en fazla satır. Eski satırlar ekrandan düşer

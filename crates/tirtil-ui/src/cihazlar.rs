@@ -94,7 +94,7 @@ fn simdi_ms() -> u64 {
 }
 
 /// "3 dk önce" gibi göreli zaman.
-fn once(ms: u64) -> String {
+pub fn once(ms: u64) -> String {
     let fark = simdi_ms().saturating_sub(ms) / 1000;
     match fark {
         0..=59 => "az önce".into(),
@@ -156,6 +156,22 @@ impl Cihazlar {
     /// Bir kişinin listede görünen adı (sohbetler için).
     pub fn gorunen_ad(&self, id: &EndpointId) -> Option<String> {
         self.rehber.bul(&id.to_string()).map(|k| k.gorunen_ad().to_string())
+    }
+
+    /// Dosya gönderilebilecek kişiler: eşleşmiş, engellenmemiş. (kimlik, ad, çevrimiçi mi)
+    pub fn alicilar(&self) -> Vec<(EndpointId, String, bool)> {
+        let mut v: Vec<_> = self
+            .rehber
+            .kisiler
+            .iter()
+            .filter(|k| !k.engelli)
+            .filter_map(|k| {
+                let id = k.id.parse::<EndpointId>().ok()?;
+                Some((id, k.gorunen_ad().to_string(), self.kisi_durumu(&id) != Durum::Cevrimdisi))
+            })
+            .collect();
+        v.sort_by_key(|(_, ad, _)| ad.to_lowercase());
+        v
     }
 
     fn kisi_durumu(&self, id: &EndpointId) -> Durum {

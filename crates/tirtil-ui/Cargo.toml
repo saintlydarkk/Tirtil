@@ -14,6 +14,11 @@ slint = { workspace = true, features = ["unstable-wgpu-30", "renderer-femtovg-wg
 tirtil-kup = { path = "../tirtil-kup" }
 tirtil-ses = { path = "../tirtil-ses" }
 tirtil-contacts = { path = "../tirtil-contacts" }
+tirtil-files = { path = "../tirtil-files" }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+opener = "0.9"
+serde.workspace = true
+toml.workspace = true
 wgpu = "30"
 tirtil-settings = { path = "../tirtil-settings" }
 tirtil-net = { path = "../tirtil-net" }

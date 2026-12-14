@@ -132,6 +132,8 @@ struct Ic {
     mdns_gorevi: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Dosya aktarımlarının durumu.
     aktarim: dosya::AktarimDurumu,
+    /// Düğümün çalıştığı tokio ortamı: arayüz iş parçacığından çağrılan işler de burada koşar.
+    calisma: tokio::runtime::Handle,
 }
 
 /// Bu cihazın ağdaki düğümü.
@@ -178,6 +180,7 @@ impl Dugum {
                 lan_kesfi,
                 mdns_gorevi: Mutex::default(),
                 aktarim: dosya::AktarimDurumu::default(),
+                calisma: tokio::runtime::Handle::current(),
             }),
         };
         dugum.yeniden_deneme_ayarla(3);

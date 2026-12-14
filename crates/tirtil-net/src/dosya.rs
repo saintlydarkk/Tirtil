@@ -243,12 +243,13 @@ impl Dugum {
     }
 
     /// Eşleşmiş bir cihaza dosyalar gönderir. Aktarımın kimliğini döndürür; ilerleme olay olarak gelir.
+    /// Herhangi bir iş parçacığından (arayüzden de) çağrılabilir.
     pub fn dosya_gonder(&self, hedef: EndpointId, kaynaklar: Vec<Kaynak>) -> u64 {
         let id = yeni_id();
         let bay = Arc::new(Bayraklar::default());
         self.ic.aktarim.kollar.lock().expect("kilit").insert(id, bay.clone());
         let dugum = self.clone();
-        tokio::spawn(async move { dugum.gonderici(hedef, id, kaynaklar, bay).await });
+        self.ic.calisma.spawn(async move { dugum.gonderici(hedef, id, kaynaklar, bay).await });
         id
     }
 
@@ -736,7 +737,10 @@ mod testler {
             topla_test(&[kaynak.path().join("büyük.bin"), kaynak.path().join("Tatil"), kaynak.path().join("bos.txt")]);
         kaynaklar.insert(1, Kaynak { yol: kaynak.path().join("olmayan.txt"), ad: "olmayan.txt".into(), boyut: 5 });
 
-        let id = a.dosya_gonder(b.id(), kaynaklar);
+        // Arayüz gibi tokio dışındaki bir iş parçacığından başlat.
+        let a2 = a.clone();
+        let hedef_id = b.id();
+        let id = std::thread::spawn(move || a2.dosya_gonder(hedef_id, kaynaklar)).join().unwrap();
         let bitis = olay_bekle(&mut rx_a, |o| matches!(o, Olay::AktarimBitti { aktarim, .. } if *aktarim == id)).await;
         assert!(matches!(bitis, Olay::AktarimBitti { sonuc: AktarimSonucu::Tamam, .. }), "{bitis:?}");
         olay_bekle(&mut rx_b, |o| matches!(o, Olay::AktarimBitti { sonuc: AktarimSonucu::Tamam, .. })).await;

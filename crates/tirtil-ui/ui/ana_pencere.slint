@@ -5,7 +5,8 @@
 import { Tema, TusSimgesi, Panel } from "tema.slint";
 import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 import { CihazlarBolumu, CihazVeri, CihazSatiri } from "cihazlar.slint";
-export { ListeOgesi, CihazVeri, CihazSatiri }
+import { AktarimlarBolumu, TeklifPenceresi, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir } from "aktarimlar.slint";
+export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir }
 
 /// LED başlığın bir noktası (nokta biriminde konum).
 export struct LedNokta {
@@ -225,6 +226,9 @@ export component AnaPencere inherits Window {
             cihazlar-bolumu := CihazlarBolumu {
                 visible: root.bolum == "cihazlar";
             }
+            AktarimlarBolumu {
+                visible: root.bolum == "dosya-gonder" || root.bolum == "aktarim-gecmisi";
+            }
         }
 
         // Üst bilgi
@@ -257,12 +261,15 @@ export component AnaPencere inherits Window {
             if root.ekran != 2 : Text { text: "Geri  "; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran != 2 : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
             if root.ekran != 2 : Text { text: "Onayla"; color: Tema.yazi-soluk; vertical-alignment: center; }
-            if root.ekran == 2 && root.bolum == "cihazlar" : Text { text: "▲ ▼  Seç     ◀ ▶  Liste / ayrıntı     "; color: Tema.yazi-soluk; vertical-alignment: center; }
-            if root.ekran == 2 && root.bolum == "cihazlar" : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
-            if root.ekran == 2 && root.bolum == "cihazlar" : Text { text: "Enter  Onayla   "; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 2 && root.bolum != "sohbetler" : Text { text: "▲ ▼  Seç     ◀ ▶  Liste / ayrıntı     "; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 2 && root.bolum != "sohbetler" : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
+            if root.ekran == 2 && root.bolum != "sohbetler" : Text { text: "Enter  Onayla   "; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran == 2 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 4px; }
-            if root.ekran == 2 : Text { text: root.bolum == "cihazlar" ? "Esc  Geri" : "Esc  Menüye dön"; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 2 : Text { text: root.bolum != "sohbetler" ? "Esc  Geri" : "Esc  Menüye dön"; color: Tema.yazi-soluk; vertical-alignment: center; }
         }
         }
     }
+
+    // Gelen dosya teklifi her ekranın üstünde açılır.
+    TeklifPenceresi { }
 }
