@@ -27,7 +27,7 @@ ses_duzeyi = 0.8
 sirali_kuyruk = true
 # Aynı anda en fazla kaç aktarım (sıralı kuyruk kapalıysa)
 eszamanli_aktarim = 2
-# Gelen dosyaların kaydedileceği klasör (boşsa İndirilenler)
+# Gelen dosyaların kaydedileceği klasör (boşsa İndirilenler\Tırtıl)
 indirme_klasoru = ""
 # Bitince doğrulama (BLAKE3) — kapatılamaz, sadece bilgi amaçlı gösterilir
 # dogrulama = true

@@ -171,6 +171,12 @@ impl Cihazlar {
         if let Err(e) = self.rehber.kaydet(&self.rehber_yolu) {
             eprintln!("Uyarı: {e}");
         }
+        // "Benim cihazım" olanlardan gelen dosyalar sorulmadan kabul edilir.
+        for k in &self.rehber.kisiler {
+            if let Ok(id) = k.id.parse::<EndpointId>() {
+                self.dugum.guvenilir(id, k.tur == Tur::BenimCihazim && !k.engelli);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ ağ
@@ -285,7 +291,8 @@ impl Cihazlar {
                     yazi: "3 yanlış deneme yapıldı, kod iptal edildi. İstersen yeni bir kod gösterebilirsin.".into(),
                 };
             }
-            Olay::MesajGeldi { .. } | Olay::EslesmemisReddedildi { .. } | Olay::Hata(_) => return,
+            // Mesajlar ve aktarımlar başka yerde işlenir.
+            _ => return,
         }
         self.ciz(p);
     }

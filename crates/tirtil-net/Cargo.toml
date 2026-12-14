@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 iroh = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
 serde.workspace = true
 postcard = { version = "1", features = ["use-std"] }
 anyhow = "1"
@@ -15,3 +15,7 @@ iroh-mdns-address-lookup = "0.6"
 spake2 = "0.4"
 blake3 = "1"
 tirtil-contacts = { path = "../tirtil-contacts" }
+tirtil-files = { path = "../tirtil-files" }
+
+[dev-dependencies]
+tempfile = "3"

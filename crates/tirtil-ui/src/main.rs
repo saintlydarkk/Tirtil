@@ -110,6 +110,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         olay_tx,
     ))?;
     anahtari_kaydet(dugum.gizli_anahtar());
+    // Gelen dosyalar: ayardaki klasör, yoksa İndirilenler/Tırtıl.
+    let indirme = if ayarlar.aktarim.indirme_klasoru.trim().is_empty() {
+        dirs::download_dir().unwrap_or_else(|| veri_klasoru().join("Gelen")).join("Tırtıl")
+    } else {
+        PathBuf::from(ayarlar.aktarim.indirme_klasoru.trim())
+    };
+    dugum.indirme_klasoru_ayarla(indirme);
+    dugum.yeniden_deneme_ayarla(ayarlar.aktarim.yeniden_deneme);
+    for k in &rehber.kisiler {
+        if let Ok(id) = k.id.parse::<EndpointId>() {
+            dugum.guvenilir(id, k.tur == tirtil_contacts::Tur::BenimCihazim && !k.engelli);
+        }
+    }
     // Sadece eşleşmiş ve engellenmemiş cihazlardan mesaj kabul edilir.
     dugum.izinleri_ayarla(rehber.izinli_idler().filter_map(|i| i.parse::<EndpointId>().ok()));
     for k in rehber.kisiler.iter().filter(|k| k.engelli) {

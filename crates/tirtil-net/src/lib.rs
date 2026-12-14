@@ -9,6 +9,7 @@
 //!   iki yönde de yeniden kullanılır.
 //! - Bağlantılar QUIC/TLS ile uçtan uca şifrelidir; karşı tarafın kimliği açık anahtarıdır.
 
+pub mod dosya;
 pub mod eslesme;
 
 use std::collections::{HashMap, HashSet};
@@ -26,7 +27,9 @@ use tokio::sync::{mpsc, Mutex};
 use eslesme::{Cerceve, Oturum, ESLESME_ALPN};
 
 /// Arayüzün iroh'u doğrudan bilmesine gerek kalmasın diye dışarı açılan tipler.
+pub use dosya::{AktarimSonucu, DosyaBilgi, DosyaSonucu, Yon, DOSYA_ALPN};
 pub use eslesme::{kod_uret, RedSebebi, EN_FAZLA_DENEME, KOD_SURESI};
+pub use tirtil_files::{topla, Kaynak};
 pub use iroh::{EndpointId, SecretKey};
 pub use tirtil_contacts::Durum;
 
@@ -98,6 +101,17 @@ pub enum Olay {
     KodIptal,
     /// (Kodu giren taraf) Eşleşme olmadı.
     EslesmeOlmadi { hedef: EndpointId, sebep: String },
+    /// Eşleşmiş bir cihaz dosya göndermek istiyor: `Dugum::aktarim_yanitla` ile yanıtlanmalı
+    /// ("Benim cihazım" olanlardan gelenler sorulmadan kabul edilir, bu olay gelmez).
+    AktarimTeklifi { aktarim: u64, kimden: EndpointId, dosyalar: Vec<DosyaBilgi> },
+    /// Bir aktarım başladı (ya da koptuktan sonra yeniden başladı).
+    AktarimBasladi { aktarim: u64, yon: Yon, karsi: EndpointId, dosyalar: Vec<DosyaBilgi> },
+    /// Şimdiye kadar aktarılan toplam bayt ve üzerinde çalışılan dosya.
+    AktarimIlerleme { aktarim: u64, aktarilan: u64, dosya: u32 },
+    /// Bir dosya bitti (tamam / atlandı / hatalı).
+    DosyaBitti { aktarim: u64, indeks: u32, sonuc: DosyaSonucu },
+    /// Aktarım bitti.
+    AktarimBitti { aktarim: u64, sonuc: AktarimSonucu },
     /// Bir hata oldu (arayüzde durum çubuğunda gösterilebilir).
     Hata(String),
 }
@@ -116,6 +130,8 @@ struct Ic {
     lan_kesfi: bool,
     /// mDNS dinleme görevi (görünürlük değişince yeniden kurulur).
     mdns_gorevi: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Dosya aktarımlarının durumu.
+    aktarim: dosya::AktarimDurumu,
 }
 
 /// Bu cihazın ağdaki düğümü.
@@ -145,7 +161,7 @@ impl Dugum {
         let endpoint = Endpoint::builder(presets::Minimal)
             .secret_key(anahtar)
             .relay_mode(RelayMode::Disabled)
-            .alpns(vec![ALPN.to_vec(), ESLESME_ALPN.to_vec()])
+            .alpns(vec![ALPN.to_vec(), ESLESME_ALPN.to_vec(), DOSYA_ALPN.to_vec()])
             .bind()
             .await
             .context("ağ soketi açılamadı")?;
@@ -161,8 +177,11 @@ impl Dugum {
                 olaylar,
                 lan_kesfi,
                 mdns_gorevi: Mutex::default(),
+                aktarim: dosya::AktarimDurumu::default(),
             }),
         };
+        dugum.yeniden_deneme_ayarla(3);
+        dugum.indirme_klasoru_ayarla(std::env::temp_dir().join("tirtil-gelen"));
         dugum.ad_ayarla(&ad);
         if lan_kesfi {
             dugum.mdns_kur(gorunur).await?;
@@ -434,6 +453,10 @@ impl Dugum {
                         dugum.eslesme_karsila(baglanti).await;
                         return;
                     }
+                    if baglanti.alpn() == DOSYA_ALPN {
+                        dugum.dosya_karsila(baglanti).await;
+                        return;
+                    }
                     if !dugum.izinli_mi(&kimden) {
                         baglanti.close(KAPAT_ESLESMEMIS.into(), b"eslesmemis");
                         dugum.olay(Olay::EslesmemisReddedildi { id: kimden }).await;
@@ -562,6 +585,48 @@ impl Dugum {
 
     async fn olay(&self, o: Olay) {
         let _ = self.ic.olaylar.send(o).await;
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testler_ortak {
+    use super::*;
+    use std::time::Duration;
+
+    pub fn adres(d: &Dugum) -> EndpointAddr {
+        let mut adres = EndpointAddr::new(d.id());
+        for s in d.ic.endpoint.bound_sockets() {
+            if s.is_ipv4() {
+                adres = adres.with_ip_addr(std::net::SocketAddr::new(std::net::Ipv4Addr::LOCALHOST.into(), s.port()));
+            }
+        }
+        adres
+    }
+
+    /// Birbirini tanıyan (izinli) iki düğüm; adresleri birbirine öğretilmiş.
+    pub async fn eslesmis_cift() -> (Dugum, Dugum, mpsc::Receiver<Olay>, mpsc::Receiver<Olay>) {
+        let (tx_a, rx_a) = mpsc::channel(1024);
+        let (tx_b, rx_b) = mpsc::channel(1024);
+        let a = Dugum::baslat(None, false, true, "A".into(), tx_a).await.unwrap();
+        let b = Dugum::baslat(None, false, true, "B".into(), tx_b).await.unwrap();
+        a.izin(b.id(), true);
+        b.izin(a.id(), true);
+        // Adresleri öğret: bir mesaj gidip gelsin.
+        a.gonder(adres(&b), &Mesaj::yeni("A", "selam")).await.unwrap();
+        b.gonder(adres(&a), &Mesaj::yeni("B", "selam")).await.unwrap();
+        (a, b, rx_a, rx_b)
+    }
+
+    pub async fn olay_bekle(rx: &mut mpsc::Receiver<Olay>, kosul: impl Fn(&Olay) -> bool) -> Olay {
+        loop {
+            let olay = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+                .await
+                .expect("zaman aşımı")
+                .expect("kanal kapandı");
+            if kosul(&olay) {
+                return olay;
+            }
+        }
     }
 }
 

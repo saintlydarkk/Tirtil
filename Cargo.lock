@@ -6734,6 +6734,9 @@ version = "0.1.0"
 [[package]]
 name = "tirtil-files"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "tirtil-kup"
@@ -6758,7 +6761,9 @@ dependencies = [
  "postcard",
  "serde",
  "spake2",
+ "tempfile",
  "tirtil-contacts",
+ "tirtil-files",
  "tokio",
 ]
 
