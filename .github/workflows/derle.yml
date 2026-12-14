@@ -1,10 +1,13 @@
 # Tırtıl — kurulum dosyalarını otomatik üretir.
-# "v" ile başlayan bir etiket (ör. v0.1.0) gönderilince çalışır ve dosyaları Releases sayfasına koyar.
+# GitHub'da bir Release yayınlanınca (ya da "v" ile başlayan bir etiket gönderilince) çalışır
+# ve dosyaları o Release sayfasına koyar.
 # Actions sekmesinden elle de çalıştırılabilir (o zaman dosyalar "Artifacts" altında olur).
 
 name: Kurulum dosyalarını derle
 
 on:
+  release:
+    types: [published]
   push:
     tags: ["v*"]
   workflow_dispatch:

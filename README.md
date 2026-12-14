@@ -63,4 +63,5 @@ cargo run -p tirtil-ui
 Ağdaki bir Tırtıl'a test mesajı: `cargo run -p tirtil-net --example test_mesaji -- "Merhaba"`
 
 ## Yeni sürüm yayınlamak
-`git tag v0.1.1 && git push origin v0.1.1` — GitHub Actions üç kurulum dosyasını üretip Releases'e koyar.
+GitHub'da **Releases → Draft a new release** → yeni etiket (ör. `v0.1.1`) → **Publish release**.
+GitHub Actions üç kurulum dosyasını üretip o sürümün sayfasına ekler (15–25 dk).
