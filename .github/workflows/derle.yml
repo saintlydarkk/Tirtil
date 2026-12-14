@@ -23,7 +23,7 @@ jobs:
         include:
           - os: windows-latest
             ad: windows
-          - os: macos-14
+          - os: macos-latest
             ad: mac
           - os: ubuntu-22.04
             ad: linux

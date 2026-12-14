@@ -12,4 +12,12 @@ sed "s/__SURUM__/$SURUM/g" packaging/macos/Info.plist > "$APP/Contents/Info.plis
 # Apple geliştirici hesabı olmadan "ad-hoc" imza: Apple Silicon'da çalışması için gerekli.
 codesign --force --deep -s - "$APP"
 ln -s /Applications paket/Applications
-hdiutil create -volname "Tirtil" -srcfolder paket -ov -format UDZO "Tirtil-Mac-AppleSilicon.dmg"
+# GitHub'ın Mac makinelerinde hdiutil ara sıra "Resource busy" verir: 3 kez dene.
+for deneme in 1 2 3; do
+  if hdiutil create -volname "Tirtil" -srcfolder paket -ov -format UDZO "Tirtil-Mac-AppleSilicon.dmg"; then
+    exit 0
+  fi
+  echo "hdiutil başarısız (deneme $deneme), 10 sn sonra tekrar..."
+  sleep 10
+done
+exit 1
