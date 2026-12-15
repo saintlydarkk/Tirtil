@@ -73,3 +73,11 @@ geri_sesi = ""
 gecersiz_sesi = ""
 # Açılışta Tırtıl müziği yerine çalacak .wav (en fazla 30 sn). Boşsa Tırtıl müziği.
 acilis_muzigi_dosyasi = ""
+
+[gamepad]
+# Gamepad (oyun kumandası) ile kullanım
+acik = true
+# "otomatik", "xbox", "playstation" ya da "nintendo" — tuş simgeleri ve A/B yerleşimi
+tur = "otomatik"
+# Analog çubuğun tepki vermeye başladığı oran (0.1 – 0.6)
+olu_bolge = 0.35

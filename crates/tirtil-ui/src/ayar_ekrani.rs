@@ -35,7 +35,13 @@ enum Ayar {
     /// Özel ses dosyası: 0 hareket, 1 giriş, 2 geri, 3 geçersiz.
     OzelSes(u8),
     AcilisMuzigiDosyasi,
+    GamepadAcik,
+    GamepadTuru,
+    OluBolge,
 }
+
+const GAMEPAD_TURLERI: [(&str, &str); 4] =
+    [("otomatik", "Otomatik"), ("xbox", "Xbox"), ("playstation", "PlayStation"), ("nintendo", "Nintendo")];
 
 /// Seçilebilir yazı tipleri (Windows, Mac ve Linux'ta yaygın olanlar; yoksa sistem benzerini kullanır).
 const YAZI_TIPLERI: [&str; 8] =
@@ -130,6 +136,10 @@ impl AyarEkrani {
                 Ayar(self::Ayar::OzelSes(1)),
                 Ayar(self::Ayar::OzelSes(2)),
                 Ayar(self::Ayar::OzelSes(3)),
+                Baslik("GAMEPAD"),
+                Ayar(self::Ayar::GamepadAcik),
+                Ayar(self::Ayar::GamepadTuru),
+                Ayar(self::Ayar::OluBolge),
                 Baslik("DOSYA AKTARIMI"),
                 Ayar(self::Ayar::Kuyruk),
             ];
@@ -213,6 +223,15 @@ impl AyarEkrani {
                 let i = SES_PAKETLERI.iter().position(|(k, _)| *k == g.ses.ses_paketi).unwrap_or(0) as i32;
                 g.ses.ses_paketi = SES_PAKETLERI[(i + yon).rem_euclid(SES_PAKETLERI.len() as i32) as usize].0.into();
             }
+            Ayar::GamepadAcik => g.gamepad.acik = !g.gamepad.acik,
+            Ayar::GamepadTuru => {
+                let i = GAMEPAD_TURLERI.iter().position(|(k, _)| *k == g.gamepad.tur).unwrap_or(0) as i32;
+                g.gamepad.tur = GAMEPAD_TURLERI[(i + yon).rem_euclid(GAMEPAD_TURLERI.len() as i32) as usize].0.into();
+            }
+            Ayar::OluBolge => {
+                let yeni = ((g.gamepad.olu_bolge * 20.0).round() as i32 + yon).clamp(2, 12);
+                g.gamepad.olu_bolge = yeni as f64 / 20.0;
+            }
             Ayar::OzelSes(_) | Ayar::AcilisMuzigiDosyasi => {
                 let alan = match a {
                     Ayar::OzelSes(0) => &mut g.ses.hareket_sesi,
@@ -291,6 +310,7 @@ impl AyarEkrani {
                 crate::aktarimlarla(|x| x.sinir_ayarla(n));
             }
             Ayar::YaziTipi => crate::yazi_tipini_uygula(&self.ayarlar),
+            Ayar::GamepadAcik | Ayar::GamepadTuru | Ayar::OluBolge => crate::gamepad::ayarla(&self.ayarlar.gamepad),
             Ayar::MenuSesleri | Ayar::MenuSesDuzeyi | Ayar::SesPaketi | Ayar::OzelSes(_) => {
                 for h in crate::kup_sahnesi::sesleri_uygula(&self.ayarlar.ses) {
                     crate::kayit!("Uyarı: ses dosyası okunamadı — {h}");
@@ -483,6 +503,11 @@ impl AyarEkrani {
             Ayar::SesPaketi => {
                 (SES_PAKETLERI.iter().find(|(k, _)| *k == g.ses.ses_paketi).map_or("Cam", |(_, a)| a).into(), true)
             }
+            Ayar::GamepadAcik => (acik(g.gamepad.acik), true),
+            Ayar::GamepadTuru => {
+                (GAMEPAD_TURLERI.iter().find(|(k, _)| *k == g.gamepad.tur).map_or("Otomatik", |(_, a)| a).into(), true)
+            }
+            Ayar::OluBolge => (format!("%{:.0}", g.gamepad.olu_bolge * 100.0), true),
             Ayar::OzelSes(_) | Ayar::AcilisMuzigiDosyasi => {
                 let y = match a {
                     Ayar::OzelSes(0) => &g.ses.hareket_sesi,
@@ -520,6 +545,9 @@ impl AyarEkrani {
                 Ayar::SesPaketi => "Ses paketi",
                 Ayar::OzelSes(n) => OZEL_SES_ADLARI[(*n as usize).min(3)],
                 Ayar::AcilisMuzigiDosyasi => "Açılış müziği dosyası",
+                Ayar::GamepadAcik => "Gamepad",
+                Ayar::GamepadTuru => "Gamepad türü",
+                Ayar::OluBolge => "Analog ölü bölge",
             }
             .into(),
             Satir::Gel(g) => match g {
@@ -564,6 +592,17 @@ impl AyarEkrani {
                 Ayar::MenuSesDuzeyi => format!("Menü seslerinin düzeyi. %0 sessiz.{hemen}"),
                 Ayar::SesPaketi => format!("Hazır ses takımları:\nCam — cam ve marimba tınısı\nYumuşak — alçak, yuvarlak, yastık gibi\nRetro — eski konsollar gibi kare dalga bip'ler\n\nÖzel ses dosyası seçtiğin efektlerde senin dosyan çalar.{hemen}"),
                 Ayar::OzelSes(_) => format!("Bu an için kendi sesini seç (.wav, en fazla 3 sn).\nEnter / ▶: dosya seç · ◀: paketteki sese dön.{hemen}"),
+                Ayar::GamepadAcik => format!(
+                    "Xbox, PlayStation (DualSense/DualShock), Nintendo Switch Pro ve diğer kumandalarla kullanım. \
+                     Yön tuşları ya da sol çubukla gezin; onay ve geri tuşlarıyla seç.\n\nŞu an bağlı: {}{hemen}",
+                    crate::gamepad::bagli().map_or("yok".to_string(), |(ad, t)| format!("{ad} ({})", t.ad()))
+                ),
+                Ayar::GamepadTuru => format!(
+                    "Otomatik: takılan kumanda tanınır, ekrandaki tuş simgeleri ona göre değişir.\n\
+                     Tanınmazsa elle seç:\nXbox — A onay, B geri\nPlayStation — ✕ onay, ○ geri\n\
+                     Nintendo — A (sağdaki) onay, B (alttaki) geri{hemen}"
+                ),
+                Ayar::OluBolge => format!("Sol çubuğun ne kadar itilince tepki vereceği. Çubuk kendi kendine kayıyorsa artır.{hemen}"),
                 Ayar::AcilisMuzigiDosyasi => format!("Açılışta Tırtıl'ın müziği yerine kendi sesini çal (.wav, en fazla 30 sn). Animasyon aynı kalır.\nEnter / ▶: dosya seç · ◀: Tırtıl müziğine dön.{sonra}"),
             },
             Satir::Gel(g) => match g {

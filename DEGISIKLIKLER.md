@@ -4,6 +4,15 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a8 — Gamepad
+- Xbox (Series dahil, kablosuz adaptörle de), PlayStation (DualSense / DualShock), Nintendo Switch Pro ve diğer kumandalar.
+- Yön tuşları ve sol çubukla gezinme (basılı tutunca tekrar eder); onay ve geri tuşları programın her yerinde çalışır. Start = onay, Select/Back = geri.
+- Takılan kumanda otomatik tanınır; ekrandaki tuş simgeleri ona göre değişir: Xbox A/B (yeşil/kırmızı), PlayStation ✕/○, Nintendo A/B.
+- Nintendo kumandada onay/geri yerleri doğru eşlenir (A sağda onay, B altta geri).
+- Ayarlar → GAMEPAD: aç/kapa, tür (Otomatik / Xbox / PlayStation / Nintendo), analog ölü bölge; bağlı kumandanın adı ayrıntıda görünür.
+- Linux derlemesi için `libudev-dev` gerekir (GitHub iş akışına eklendi).
+- Not: titreşim henüz yok.
+
 ## 0.3.0-a7 — Ayarlarda büyük noktalı değer
 - Seçili ayarın değeri, GameCube seçenek ekranındaki "◀ STEREO ▶" gibi büyük noktalı (LED) yazıyla gösterilir; oklara fareyle tıklanabilir.
 - Seçili satır kutuyla değil, soldan sönen yeşil bir parıltı ve küçük bir kare taşla belli olur.
@@ -49,7 +58,6 @@ Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'd
 - Eski tasarım `tasarim-v0.2` dalına alındı; yeni çalışma `kup-yeni` dalında.
 
 ## Sıradakiler
-- Gamepad (Xbox, PlayStation, Switch Pro; otomatik tanıma ve tuş simgeleri, ayarlar).
 - Kare kare tasarımın devamı: listelerde kare taşlar, bölüme girerken küpün dağılıp ekranı kurması.
 - Minyatür teması (GameCube + 3D Dot Game Heroes), tıklamada küplerin kabarıp zıplaması.
 - İp ve mini mod (nefes alan küçük küp, sağ tık menüsü).

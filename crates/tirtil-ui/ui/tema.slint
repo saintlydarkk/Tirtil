@@ -13,6 +13,9 @@ export global Tema {
     in-out property <color> yazi-soluk: #A79FE6;
     in-out property <color> a-tusu: #2FA84F;
     in-out property <color> b-tusu: #C8374A;
+    // Takılı gamepad'e göre tuş simgeleri (Xbox: A/B, PlayStation: ✕/○, Nintendo: A/B)
+    in-out property <string> onay-simge: "A";
+    in-out property <string> geri-simge: "B";
     in-out property <color> cevrimici: #8FE38F;
     in-out property <color> uzakta: #F2C14E;
     in-out property <color> cevrimdisi: #6C6699;
@@ -59,7 +62,7 @@ export component TusSimgesi inherits Rectangle {
     border-radius: 10px;
     background: root.renk;
     Text {
-        text: root.harf;
+        text: root.harf == "A" ? Tema.onay-simge : root.harf == "B" ? Tema.geri-simge : root.harf;
         color: white;
         font-size: 11px;
         font-weight: 700;

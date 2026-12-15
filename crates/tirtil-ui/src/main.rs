@@ -15,6 +15,7 @@ mod ag;
 mod ayar_ekrani;
 mod aktarimlar;
 mod cihazlar;
+mod gamepad;
 mod kup_menu;
 mod kup_sahnesi;
 mod nokta_yazi;
@@ -318,6 +319,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let zayif = pencere.as_weak();
             let sahne = sahne_fare.clone();
             pencere.global::<Tuslar>().on_bas(move |metin| tus_isle(&zayif, &sahne, &metin));
+        }
+        // Gamepad: her tuş klavyedeki karşılığı gibi işlenir; simgeler takılı kumandaya göre değişir.
+        {
+            let zayif = pencere.as_weak();
+            let sahne = sahne_fare.clone();
+            let zayif2 = pencere.as_weak();
+            gamepad::ayarla(&ayarlar.gamepad);
+            gamepad::baslat(
+                move |metin| tus_isle(&zayif, &sahne, metin),
+                move |tur| {
+                    if let Some(p) = zayif2.upgrade() {
+                        let t = p.global::<Tema>();
+                        let renk = |r, g, b| slint::Color::from_rgb_u8(r, g, b);
+                        match tur {
+                            gamepad::Tur::Xbox => {
+                                t.set_onay_simge("A".into());
+                                t.set_geri_simge("B".into());
+                                t.set_a_tusu(renk(0x2F, 0xA8, 0x4F));
+                                t.set_b_tusu(renk(0xC8, 0x37, 0x4A));
+                            }
+                            gamepad::Tur::PlayStation => {
+                                t.set_onay_simge("✕".into());
+                                t.set_geri_simge("○".into());
+                                t.set_a_tusu(renk(0x4F, 0x74, 0xD0));
+                                t.set_b_tusu(renk(0xD0, 0x45, 0x5A));
+                            }
+                            gamepad::Tur::Nintendo => {
+                                t.set_onay_simge("A".into());
+                                t.set_geri_simge("B".into());
+                                t.set_a_tusu(renk(0x5A, 0x5A, 0x66));
+                                t.set_b_tusu(renk(0x5A, 0x5A, 0x66));
+                            }
+                        }
+                    }
+                },
+            );
         }
         // Farenin yan tuşları: geri / ileri (bütün programda, tarayıcıdaki gibi).
         {

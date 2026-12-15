@@ -74,7 +74,7 @@ pub struct AcilisAyari {
 
 thread_local! {
     /// Ayar ekranının menü seslerini anında değiştirebilmesi için sahneye zayıf bağ.
-    static SAHNE: RefCell<std::rc::Weak<RefCell<KupSahnesi>>> = RefCell::new(std::rc::Weak::new());
+    static SAHNE: RefCell<std::rc::Weak<RefCell<KupSahnesi>>> = const { RefCell::new(std::rc::Weak::new()) };
 }
 
 /// Menü ses ayarlarını uygular (paket, özel dosyalar, düzey). Okunamayan dosyaların hatalarını döndürür.

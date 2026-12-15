@@ -21,6 +21,7 @@ serde.workspace = true
 toml.workspace = true
 wgpu = "30"
 tirtil-settings = { path = "../tirtil-settings" }
+gilrs = "0.11"
 tirtil-net = { path = "../tirtil-net" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 dirs = "6"

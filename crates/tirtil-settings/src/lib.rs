@@ -20,6 +20,7 @@ pub struct Ayarlar {
     pub bildirim: Bildirim,
     pub gorunum: Gorunum,
     pub ses: Ses,
+    pub gamepad: Gamepad,
     pub gelistirici: Gelistirici,
 }
 
@@ -115,6 +116,24 @@ pub struct Gorunum {
 impl Default for Gorunum {
     fn default() -> Self {
         Self { yazi_tipi: "Trebuchet MS".into() }
+    }
+}
+
+/// Gamepad (oyun kumandası).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gamepad {
+    /// Gamepad ile kullanım açık mı
+    pub acik: bool,
+    /// "otomatik", "xbox", "playstation" ya da "nintendo" (tuş simgeleri ve A/B yerleşimi)
+    pub tur: String,
+    /// Analog çubuğun tepki vermeye başladığı oran (0.1 – 0.6)
+    pub olu_bolge: f64,
+}
+
+impl Default for Gamepad {
+    fn default() -> Self {
+        Self { acik: true, tur: "otomatik".into(), olu_bolge: 0.35 }
     }
 }
 
