@@ -28,6 +28,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "masaustu"; Description: "Masaüstüne kısayol oluştur"; Flags: unchecked
+Name: "guvenlik"; Description: "Ev ağında cihazların birbirini bulması için Windows güvenlik duvarı izni ekle (yönetici onayı istenir)"
 
 [Files]
 Source: "..\..\target\release\tirtil.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -39,4 +40,10 @@ Name: "{autoprograms}\Tırtıl"; Filename: "{app}\tirtil.exe"
 Name: "{autodesktop}\Tırtıl"; Filename: "{app}\tirtil.exe"; Tasks: masaustu
 
 [Run]
+; Güvenlik duvarı: yalnızca Özel ve Etki alanı ağlarında, yalnızca tirtil.exe için gelen bağlantı izni.
+; Önce eski kural silinir (yeniden kurulumda çift kural olmasın); tek yönetici onayıyla.
+Filename: "{cmd}"; Parameters: "/c netsh advfirewall firewall delete rule name=""Tirtil"" & netsh advfirewall firewall add rule name=""Tirtil"" dir=in action=allow program=""{app}\tirtil.exe"" enable=yes profile=private,domain"; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; Tasks: guvenlik; StatusMsg: "Güvenlik duvarı izni ekleniyor..."
 Filename: "{app}\tirtil.exe"; Description: "Tırtıl'ı şimdi başlat"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Tirtil"""; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; RunOnceId: "GuvenlikDuvari"

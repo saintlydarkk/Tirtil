@@ -67,8 +67,12 @@ enum Katman {
     TakmaAd { id: String },
     Onay { id: String, secim: usize },
     Bilgi { baslik: String, yazi: String },
-    /// Kodu girilecek cihazı seç (ev ağında birden çok eşleşmemiş cihaz varsa).
+    /// Kodu girilecek cihazı seç (ev ağında birden çok eşleşmemiş cihaz varsa). Son seçenek: IP ile ekle.
     CihazSec { liste: Vec<EndpointId>, secim: usize },
+    /// Ev ağında cihaz bulunamadı: kapat ya da IP adresiyle ekle.
+    Bulunamadi { secim: usize },
+    /// IP adresi yazılıyor; `soruluyor`: yanıt bekleniyor, `hata`: son denemenin sonucu.
+    AdresGir { soruluyor: bool, hata: Option<String> },
 }
 
 pub struct Cihazlar {
@@ -439,15 +443,34 @@ impl Cihazlar {
             Katman::CihazSec { liste, secim } => {
                 match t {
                     Some(Tus::Yukari) => *secim = secim.saturating_sub(1),
-                    Some(Tus::Asagi) => *secim = (*secim + 1).min(liste.len().saturating_sub(1)),
-                    Some(Tus::Onay) => {
-                        if let Some(h) = liste.get(*secim).copied() {
+                    // Son satır: "IP adresiyle ekle…"
+                    Some(Tus::Asagi) => *secim = (*secim + 1).min(liste.len()),
+                    Some(Tus::Onay) => match liste.get(*secim).copied() {
+                        Some(h) => {
                             self.katman =
                                 Katman::KodGir { hedef: h, haneler: [None; 6], konum: 0, bekliyor: false, hata: None };
                         }
-                    }
+                        None => self.adres_gir_ac(p),
+                    },
                     Some(Tus::Geri) => self.katman = Katman::Yok,
                     _ => {}
+                }
+                return Sonuc::Islendi;
+            }
+            Katman::Bulunamadi { secim } => {
+                match t {
+                    Some(Tus::Sol) | Some(Tus::Sag) => *secim = 1 - *secim,
+                    Some(Tus::Onay) if *secim == 1 => self.adres_gir_ac(p),
+                    Some(Tus::Onay) | Some(Tus::Geri) => self.katman = Katman::Yok,
+                    _ => {}
+                }
+                return Sonuc::Islendi;
+            }
+            Katman::AdresGir { soruluyor, .. } => {
+                // Enter metin kutusunda işlenir (takma_ad_bitti); Esc buraya gelir.
+                if t == Some(Tus::Geri) && !silme && !*soruluyor {
+                    self.katman = Katman::Yok;
+                    p.invoke_menu_odak();
                 }
                 return Sonuc::Islendi;
             }
@@ -524,21 +547,7 @@ impl Cihazlar {
                     .copied()
                     .collect();
                 self.katman = match liste.len() {
-                    0 => Katman::Bilgi {
-                        baslik: "EV AĞINDA CİHAZ BULUNAMADI".into(),
-                        yazi: if self.lan_kesfi {
-                            "Kodu gösteren cihaz burada görünmüyor. Kontrol et:\n\
-                             • İki cihaz da aynı ev ağında mı (misafir ağı değil)?\n\
-                             • Windows: güvenlik duvarında Tırtıl'a özel ağlar için izin verildi mi?\n\
-                             • Mac: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ → Tırtıl açık mı?\n\
-                             • Öbür cihazda Tırtıl açık ve “Görünmez” durumda değil mi?\n\
-                             Cihaz görününce listenin altındaki “Yakında” başlığında belirir."
-                                .into()
-                        } else {
-                            "Ev ağında cihaz bulma kapalı. Ayarlar → Ağ → “Ev ağında cihaz bulma”yı açıp programı yeniden başlat."
-                                .into()
-                        },
-                    },
+                    0 => Katman::Bulunamadi { secim: 1 },
                     1 => Katman::KodGir { hedef: liste[0], haneler: [None; 6], konum: 0, bekliyor: false, hata: None },
                     _ => Katman::CihazSec { liste, secim: 0 },
                 };
@@ -706,9 +715,17 @@ impl Cihazlar {
                 self.onayla(&id, i);
             }
             Katman::Bilgi { .. } => self.katman = Katman::Yok,
-            Katman::CihazSec { liste, .. } => {
-                if let Some(h) = liste.get(i).copied() {
+            Katman::CihazSec { liste, .. } => match liste.get(i).copied() {
+                Some(h) => {
                     self.katman = Katman::KodGir { hedef: h, haneler: [None; 6], konum: 0, bekliyor: false, hata: None };
+                }
+                None => self.adres_gir_ac(p),
+            },
+            Katman::Bulunamadi { .. } => {
+                if i == 1 {
+                    self.adres_gir_ac(p);
+                } else {
+                    self.katman = Katman::Yok;
                 }
             }
             _ => {}
@@ -723,7 +740,66 @@ impl Cihazlar {
         self.ciz(p);
     }
 
+    fn adres_gir_ac(&mut self, p: &AnaPencere) {
+        p.global::<CihazVeri>().set_takma_ad("".into());
+        self.katman = Katman::AdresGir { soruluyor: false, hata: None };
+        let zayif = p.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(30), move || {
+            if let Some(p) = zayif.upgrade() {
+                p.invoke_takma_ad_odak();
+            }
+        });
+    }
+
+    /// "IP adresiyle ekle"nin sonucu (ağ görevinden gelir).
+    pub fn adres_sonucu(&mut self, p: &AnaPencere, sonuc: Result<EndpointId, String>) {
+        if let Katman::AdresGir { soruluyor, hata } = &mut self.katman {
+            match sonuc {
+                Ok(id) => {
+                    p.invoke_menu_odak();
+                    self.katman =
+                        if self.rehber.bul(&id.to_string()).is_some() {
+                            Katman::Bilgi {
+                                baslik: "ZATEN EŞLEŞMİŞ".into(),
+                                yazi: format!("“{}” ile zaten eşleşmişsin.", self.yakin_adi(&id)),
+                            }
+                        } else {
+                            Katman::KodGir { hedef: id, haneler: [None; 6], konum: 0, bekliyor: false, hata: None }
+                        };
+                }
+                Err(e) => {
+                    *soruluyor = false;
+                    *hata = Some(e);
+                }
+            }
+        }
+        self.ciz(p);
+    }
+
     pub fn takma_ad_bitti(&mut self, p: &AnaPencere, metin: &str) {
+        if let Katman::AdresGir { soruluyor, hata } = &mut self.katman {
+            if *soruluyor {
+                return;
+            }
+            match metin.trim().parse::<std::net::IpAddr>() {
+                Ok(ip) => {
+                    *soruluyor = true;
+                    *hata = None;
+                    let dugum = self.dugum.clone();
+                    self.ag.spawn(async move {
+                        let s = dugum.adresle_bul(ip).await.map(|(id, _)| id).map_err(|e| format!("{e:#}"));
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(p) = PENCERE.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade())) {
+                                crate::cihazlarla(|c| c.adres_sonucu(&p, s));
+                            }
+                        });
+                    });
+                }
+                Err(_) => *hata = Some("Geçerli bir IP adresi yaz (ör. 192.168.1.20).".into()),
+            }
+            self.ciz(p);
+            return;
+        }
         if let Katman::TakmaAd { id } = &self.katman {
             let id = id.clone();
             if let Some(k) = self.rehber.bul_mut(&id) {
@@ -889,6 +965,9 @@ impl Cihazlar {
                 let mut yazi = format!(
                     "Diğer cihazda: Mesajlar → Arkadaşlar ve cihazlar → Yeni cihaz eşleştir → “Başka cihazın kodunu gir” → “{benim_adim}”."
                 );
+                if let Some(ip) = tirtil_net::yerel_ip() {
+                    yazi.push_str(&format!("\nBulamazsa “IP adresiyle ekle”: {ip}"));
+                }
                 if let Some(u) = uyari {
                     yazi = format!("{u}\n\n{yazi}");
                 }
@@ -940,11 +1019,38 @@ impl Cihazlar {
                 v.set_katman_baslik(baslik.as_str().into());
                 v.set_katman_yazi(yazi.as_str().into());
             }
+            Katman::Bulunamadi { secim } => {
+                v.set_katman(8);
+                v.set_katman_baslik("EV AĞINDA CİHAZ BULUNAMADI".into());
+                let yazi = if self.lan_kesfi {
+                    "Kodu gösteren cihaz burada görünmüyor. Kontrol et:\n\
+                     • İki cihaz aynı ev ağında mı (misafir ağı değil)?\n\
+                     • Windows: güvenlik duvarı Tırtıl'a izin veriyor mu? Ağ “Özel” olarak mı ayarlı?\n\
+                     • Mac: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ → Tırtıl açık mı?\n\
+                     • Öbür cihazda Tırtıl açık ve “Görünmez” değil mi?\n\n\
+                     Olmazsa öbür cihazın IP adresiyle ekleyebilirsin; adres onun kod ekranında yazar."
+                } else {
+                    "Ev ağında cihaz bulma kapalı. Ayarlar → Ağ'dan açıp programı yeniden başlat ya da öbür cihazı IP adresiyle ekle."
+                };
+                v.set_katman_yazi(yazi.into());
+                v.set_secenek(*secim as i32);
+            }
+            Katman::AdresGir { soruluyor, hata } => {
+                v.set_katman(4);
+                v.set_katman_baslik("IP ADRESİYLE EKLE".into());
+                let yazi = match (soruluyor, hata) {
+                    (true, _) => "Soruluyor…".to_string(),
+                    (false, Some(h)) => h.clone(),
+                    (false, None) => "Öbür cihazın kod ekranında yazan adresi gir (ör. 192.168.1.20), Enter'a bas.".into(),
+                };
+                v.set_katman_yazi(yazi.into());
+            }
             Katman::CihazSec { liste, secim } => {
                 v.set_katman(7);
                 v.set_katman_baslik("HANGİ CİHAZ?".into());
                 v.set_katman_yazi("Kodu gösteren cihazı seç:".into());
-                let adlar: Vec<SharedString> = liste.iter().map(|id| self.yakin_adi(id).into()).collect();
+                let mut adlar: Vec<SharedString> = liste.iter().map(|id| self.yakin_adi(id).into()).collect();
+                adlar.push("Listede yok: IP adresiyle ekle…".into());
                 v.set_secim_listesi(ModelRc::new(VecModel::from(adlar)));
                 v.set_secenek(*secim as i32);
             }

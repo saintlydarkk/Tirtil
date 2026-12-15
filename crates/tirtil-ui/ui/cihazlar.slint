@@ -346,6 +346,13 @@ export component CihazlarBolumu inherits Rectangle {
                         TouchArea { clicked => { CihazVeri.secenek-tikla(i); } }
                     }
                 }
+                // 8: ev ağında cihaz bulunamadı
+                if CihazVeri.katman == 8 : IkiSecenek {
+                    sol: "Kapat";
+                    sag: "IP adresiyle ekle";
+                    secim: CihazVeri.secenek;
+                    secildi(i) => { CihazVeri.secenek-tikla(i); }
+                }
                 if CihazVeri.katman == 5 : IkiSecenek {
                     sol: "Vazgeç";
                     sag: "Evet, kaldır";

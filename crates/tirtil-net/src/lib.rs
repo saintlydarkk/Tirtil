@@ -12,6 +12,7 @@
 pub mod dosya;
 pub mod eslesme;
 pub mod olcum;
+pub mod yayin;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -29,6 +30,7 @@ use eslesme::{Cerceve, Oturum, ESLESME_ALPN};
 
 /// Arayüzün iroh'u doğrudan bilmesine gerek kalmasın diye dışarı açılan tipler.
 pub use dosya::{AktarimSonucu, DosyaBilgi, DosyaSonucu, Yon, DOSYA_ALPN};
+pub use yayin::{yerel_ip, YAYIN_PORTU};
 pub use olcum::{GecikmeSonucu, HizSonucu, HizYonu, OLCUM_ALPN};
 pub use eslesme::{kod_uret, RedSebebi, EN_FAZLA_DENEME, KOD_SURESI};
 pub use tirtil_files::{topla, Kaynak};
@@ -134,6 +136,10 @@ struct Ic {
     mdns_gorevi: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Dosya aktarımlarının durumu.
     aktarim: dosya::AktarimDurumu,
+    /// İkinci bulma yolunun (UDP duyuru) durumu.
+    yayin: yayin::YayinDurumu,
+    /// Duyurulardan ve elle eklemeden öğrenilen adresler (mDNS'ten bağımsız).
+    bellek: iroh::address_lookup::MemoryLookup,
     /// Ağ testlerinin karşılayan taraftaki kayıtları.
     olcum: olcum::OlcumDurumu,
     /// Düğümün çalıştığı tokio ortamı: arayüz iş parçacığından çağrılan işler de burada koşar.
@@ -184,6 +190,8 @@ impl Dugum {
                 lan_kesfi,
                 mdns_gorevi: Mutex::default(),
                 aktarim: dosya::AktarimDurumu::default(),
+                yayin: yayin::YayinDurumu::default(),
+                bellek: iroh::address_lookup::MemoryLookup::new(),
                 olcum: olcum::OlcumDurumu::default(),
                 calisma: tokio::runtime::Handle::current(),
             }),
@@ -193,6 +201,9 @@ impl Dugum {
         dugum.ad_ayarla(&ad);
         if lan_kesfi {
             dugum.mdns_kur(gorunur).await?;
+            dugum.yayin_baslat(gorunur);
+        } else if let Ok(arama) = dugum.ic.endpoint.address_lookup() {
+            arama.add(dugum.ic.bellek.clone());
         }
         dugum.gelenleri_dinle();
         Ok(dugum)
@@ -271,6 +282,7 @@ impl Dugum {
 
     /// Ev ağında kendini duyurmayı açar/kapatır (Görünmez durum). Cihaz bulma sürer.
     pub async fn gorunurluk(&self, gorunur: bool) -> Result<()> {
+        self.ic.yayin.gorunur.store(gorunur, std::sync::atomic::Ordering::Relaxed);
         if self.ic.lan_kesfi {
             self.mdns_kur(gorunur).await?;
         }
@@ -382,6 +394,7 @@ impl Dugum {
         }
         let arama = self.ic.endpoint.address_lookup().context("adres arama servisi yok")?;
         arama.clear();
+        arama.add(self.ic.bellek.clone());
         let mdns = MdnsAddressLookup::builder()
             .service_name(MDNS_SERVIS_ADI)
             .advertise(gorunur)

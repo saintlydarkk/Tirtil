@@ -6817,6 +6817,7 @@ dependencies = [
  "n0-future",
  "postcard",
  "serde",
+ "socket2",
  "spake2",
  "tempfile",
  "tirtil-contacts",

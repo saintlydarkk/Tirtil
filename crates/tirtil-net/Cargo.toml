@@ -14,6 +14,7 @@ n0-future = "0.3"
 iroh-mdns-address-lookup = "0.6"
 spake2 = "0.4"
 blake3 = "1"
+socket2 = { version = "0.6", features = ["all"] }
 tirtil-contacts = { path = "../tirtil-contacts" }
 tirtil-files = { path = "../tirtil-files" }
 
