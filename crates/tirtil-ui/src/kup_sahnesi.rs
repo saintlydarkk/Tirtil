@@ -630,7 +630,18 @@ fn ekrani_uygula(p: &AnaPencere, sahne: &Paylasimli) {
         Ekran::Bolum { yon, secim } => {
             p.set_ekran(2);
             p.set_bolum(bolum_kimligi(yon, secim).into());
-            p.set_bolum_baslik(YUZLER[yon.sira()].secenekler[secim].into());
+            let baslik = YUZLER[yon.sira()].secenekler[secim];
+            p.set_bolum_baslik(baslik.into());
+            let (noktalar, genislik) = crate::nokta_yazi::noktalar(baslik);
+            p.set_bolum_baslik_noktalari(ModelRc::new(VecModel::from(noktalar)));
+            p.set_bolum_baslik_genislik(genislik);
+            // Her bölümün kendi LED rengi (GameCube'deki yeşil seçenekler, turuncu takvim gibi).
+            p.set_bolum_renk(match yon {
+                Yon::Ust => slint::Color::from_rgb_u8(0x8F, 0xE3, 0x6A),
+                Yon::Sag => slint::Color::from_rgb_u8(0xF2, 0xA6, 0x3B),
+                Yon::Alt => slint::Color::from_rgb_u8(0x5F, 0xD4, 0xE8),
+                Yon::Sol => slint::Color::from_rgb_u8(0xB5, 0xE8, 0x4C),
+            });
         }
     }
     let yeni_bolum = match ekran {

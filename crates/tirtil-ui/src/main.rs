@@ -17,6 +17,7 @@ mod aktarimlar;
 mod cihazlar;
 mod kup_menu;
 mod kup_sahnesi;
+mod nokta_yazi;
 mod yay;
 
 use std::cell::RefCell;

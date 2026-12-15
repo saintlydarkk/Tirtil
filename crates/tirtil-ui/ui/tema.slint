@@ -3,11 +3,11 @@
 
 export global Tema {
     // Küp teması
-    in-out property <color> zemin: #0B0822;
-    in-out property <color> izgara: #19144A;
-    in-out property <color> panel: #1E184F;
-    in-out property <color> panel-acik: #2B2370;
-    in-out property <color> cizgi: #574BC9;
+    in-out property <color> zemin: #06050F;
+    in-out property <color> izgara: #16133A;
+    in-out property <color> panel: #00000000;
+    in-out property <color> panel-acik: #FFFFFF14;
+    in-out property <color> cizgi: #FFFFFF1C;
     in-out property <color> vurgu: #F2C14E;
     in-out property <color> yazi: #ECE9FF;
     in-out property <color> yazi-soluk: #A79FE6;
@@ -57,9 +57,9 @@ export component TusSimgesi inherits Rectangle {
 }
 
 // Yuvarlatılmış, ince çerçeveli koyu panel.
+// Küp temasında paneller çerçevesizdir: içerik doğrudan ızgaralı zeminin üstünde durur.
 export component Panel inherits Rectangle {
     background: Tema.panel;
-    border-radius: 12px;
-    border-width: 2px;
-    border-color: Tema.cizgi;
+    border-radius: 0px;
+    border-width: 0px;
 }

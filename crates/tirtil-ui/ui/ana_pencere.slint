@@ -102,6 +102,9 @@ export component AnaPencere inherits Window {
     /// Açık bölüm: "sohbetler" vb.
     in property <string> bolum;
     in property <string> bolum-baslik;
+    in property <[LedNokta]> bolum-baslik-noktalari;
+    in property <float> bolum-baslik-genislik: 0;
+    in property <color> bolum-renk: #8FE38F;
     in property <float> bolum-gorunur: 0;
     in property <string> durum-yazisi;
 
@@ -241,14 +244,21 @@ export component AnaPencere inherits Window {
         Rectangle {
             visible: root.bolum-gorunur > 0.01;
             opacity: root.bolum-gorunur;
-            background: #0B0822E6;
-            Text {
-                x: 24px;
-                y: 22px;
-                text: root.bolum-baslik;
-                color: Tema.vurgu;
-                font-size: 26px;
-                font-weight: 700;
+            background: #000000A0;
+            // Bölüm başlığı: GameCube seçenek ekranlarındaki gibi noktalı (LED) yazı
+            Rectangle {
+                property <length> nokta: 3.4px;
+                x: (parent.width - root.bolum-baslik-genislik * self.nokta) / 2;
+                y: 14px;
+                width: root.bolum-baslik-genislik * self.nokta;
+                height: 10 * self.nokta;
+                for n in root.bolum-baslik-noktalari : Rectangle {
+                    x: n.x * parent.nokta;
+                    y: (n.y + 2) * parent.nokta;
+                    width: parent.nokta * 0.8;
+                    height: self.width;
+                    background: root.bolum-renk;
+                }
             }
             sohbet-bolumu := SohbetBolumu {
                 visible: root.bolum == "sohbetler";
