@@ -54,6 +54,11 @@ pub struct KupSahnesi {
     /// ilk saniyeler atlanmış görünür.)
     akici_kare: u32,
     son_kare_ani: Option<Instant>,
+    /// Ekran kartı yolunda gerçekten ekrana basılan kare sayısı (çizim bildiriminden).
+    /// `None`: bu bilgi yok (uyumlu mod), zamanlayıcıya güvenilir.
+    basilan_kare: Option<u32>,
+    /// Farenin ileri tuşu için: geri çıkılan ekranlar (en sonuncusu en üstte).
+    ileri_gecmisi: Vec<Ekran>,
     isinma_bas: Option<Instant>,
 }
 
@@ -118,6 +123,8 @@ impl KupSahnesi {
             bekleyen_acilis: None,
             akici_kare: 0,
             son_kare_ani: None,
+            basilan_kare: None,
+            ileri_gecmisi: Vec::new(),
             isinma_bas: None,
         }));
 
@@ -156,6 +163,13 @@ impl KupSahnesi {
             pencere
                 .window()
                 .set_rendering_notifier(move |durum, api| {
+                    // Ekrana gerçekten basılan kareleri say (açılış ancak görüntü akarken başlasın).
+                    if matches!(durum, slint::RenderingState::AfterRendering) {
+                        if let Ok(mut s) = sahne.try_borrow_mut() {
+                            s.basilan_kare = Some(s.basilan_kare.unwrap_or(0).saturating_add(1));
+                        }
+                        return;
+                    }
                     if let (slint::RenderingState::RenderingSetup, slint::GraphicsAPI::WGPU30 { device, queue, .. }) =
                         (durum, api)
                     {
@@ -264,7 +278,9 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     if s.cizici.is_some() && s.bekleyen_acilis.is_some() {
         let isinma_bas = *s.isinma_bas.get_or_insert(simdi);
         s.akici_kare = if dt < 0.04 { s.akici_kare + 1 } else { 0 };
-        if s.akici_kare >= 4 || simdi - isinma_bas > Duration::from_secs(2) {
+        // Ekran kartı yolunda: küp dokusu en az birkaç kez ekrana gerçekten basılmış olmalı.
+        let ekranda = s.basilan_kare.is_none_or(|n| n >= 6);
+        if (s.akici_kare >= 4 && ekranda) || simdi - isinma_bas > Duration::from_secs(4) {
             if let Some(ayar) = s.bekleyen_acilis.take() {
                 let bas = Instant::now();
                 s.acilis = Some(bas);
@@ -425,7 +441,17 @@ pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
         atla(p, sahne);
         return Sonuc::Gecersiz;
     }
+    let onceki = sahne.borrow().menu.ekran;
     let sonuc = sahne.borrow_mut().tus(t);
+    {
+        let mut s = sahne.borrow_mut();
+        match sonuc {
+            // Geri çıkılan yer "ileri" için saklanır; yeni bir yere girilince geçmiş sıfırlanır.
+            Sonuc::Geri if !matches!(onceki, Ekran::Ana { .. }) => s.ileri_gecmisi.push(onceki),
+            Sonuc::Ileri => s.ileri_gecmisi.clear(),
+            _ => {}
+        }
+    }
     ses_cal(sahne, sonuc);
     ekrani_uygula(p, sahne);
     sonuc
@@ -520,6 +546,37 @@ pub fn fare(p: &AnaPencere, sahne: &Paylasimli, tur: i32, x: f32, y: f32) {
             }
         }
     }
+}
+
+/// Önizlemede bir seçeneğe tıklandı: önce o seçenek seçilir, sonra açılır.
+pub fn onizleme_tikla(p: &AnaPencere, sahne: &Paylasimli, i: usize) {
+    let yon = match sahne.borrow().menu.ekran {
+        Ekran::Onizleme { yon, .. } => yon,
+        _ => return,
+    };
+    sahne.borrow_mut().menu.ekran = Ekran::Onizleme { yon, secim: i.min(1) };
+    tusa_bas(p, sahne, Tus::Onay);
+}
+
+/// Farenin "ileri" tuşu: en son geri çıkılan yere yeniden girer (tarayıcıdaki gibi).
+pub fn ileri(p: &AnaPencere, sahne: &Paylasimli) {
+    let hedef = sahne.borrow().ileri_gecmisi.last().copied();
+    let Some(hedef) = hedef else { return };
+    let simdiki = sahne.borrow().menu.ekran;
+    // Yalnızca o yerin bir üstündeysek ileri gidilir.
+    let uygun = match (simdiki, hedef) {
+        (Ekran::Ana { .. }, Ekran::Onizleme { .. }) => true,
+        (Ekran::Onizleme { yon: a, .. }, Ekran::Bolum { yon: b, .. }) => a == b,
+        _ => false,
+    };
+    if !uygun {
+        sahne.borrow_mut().ileri_gecmisi.clear();
+        return;
+    }
+    sahne.borrow_mut().ileri_gecmisi.pop();
+    sahne.borrow_mut().menu.ekran = hedef;
+    ses_cal(sahne, Sonuc::Ileri);
+    ekrani_uygula(p, sahne);
 }
 
 fn yon_tusu(y: Yon) -> Tus {

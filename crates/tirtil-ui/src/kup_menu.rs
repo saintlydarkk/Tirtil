@@ -173,7 +173,9 @@ impl Menu {
                     Sonuc::Ileri
                 }
                 Tus::Geri => {
-                    self.ekran = Ekran::Ana { egik: Some(yon) };
+                    // Menüden çıkınca küp tam ortadaki dinlenme duruşuna döner.
+                    let _ = yon;
+                    self.ekran = Ekran::Ana { egik: None };
                     Sonuc::Geri
                 }
                 _ => Sonuc::Gecersiz,
@@ -252,9 +254,8 @@ mod testler {
         assert_eq!(m.ekran, Ekran::Bolum { yon: Yon::Sag, secim: 1 });
         assert_eq!(m.tus(Tus::Geri), Sonuc::Geri);
         assert_eq!(m.tus(Tus::Geri), Sonuc::Geri);
-        assert_eq!(m.ekran, Ekran::Ana { egik: Some(Yon::Sag) });
-        assert_eq!(m.tus(Tus::Geri), Sonuc::Geri);
-        assert_eq!(m.ekran, Ekran::Ana { egik: None });
+        assert_eq!(m.ekran, Ekran::Ana { egik: None }); // çıkışta küp ortalanır
+        assert_eq!(m.tus(Tus::Geri), Sonuc::Gecersiz);
     }
 
     #[test]

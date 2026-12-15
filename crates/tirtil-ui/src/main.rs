@@ -299,6 +299,52 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pencere.on_tus(move |metin| tus_isle(&zayif, &sahne, &metin));
         {
             let zayif = pencere.as_weak();
+            let sahne = sahne_fare.clone();
+            pencere.on_onizleme_tikla(move |i| {
+                if let Some(p) = zayif.upgrade() {
+                    kup_sahnesi::onizleme_tikla(&p, &sahne, i.max(0) as usize);
+                }
+            });
+        }
+        // Ekrandaki A/B simgelerine tıklama = o tuşa basma.
+        {
+            let zayif = pencere.as_weak();
+            let sahne = sahne_fare.clone();
+            pencere.global::<Tuslar>().on_bas(move |metin| tus_isle(&zayif, &sahne, &metin));
+        }
+        // Farenin yan tuşları: geri / ileri (bütün programda, tarayıcıdaki gibi).
+        {
+            use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
+            let zayif = pencere.as_weak();
+            let sahne = sahne_fare.clone();
+            pencere.window().on_winit_window_event(move |_, olay| {
+                if let winit::event::WindowEvent::MouseInput {
+                    state: winit::event::ElementState::Pressed,
+                    button,
+                    ..
+                } = olay
+                {
+                    let geri = matches!(button, winit::event::MouseButton::Back);
+                    let ileri = matches!(button, winit::event::MouseButton::Forward);
+                    if geri || ileri {
+                        let zayif = zayif.clone();
+                        let sahne = sahne.clone();
+                        // Olay döngüsünden çıkıp işle (iç içe çağrı olmasın).
+                        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                            if geri {
+                                tus_isle(&zayif, &sahne, &char::from(slint::platform::Key::Escape).to_string());
+                            } else if let Some(p) = zayif.upgrade() {
+                                kup_sahnesi::ileri(&p, &sahne);
+                            }
+                        });
+                        return EventResult::PreventDefault;
+                    }
+                }
+                EventResult::Propagate
+            });
+        }
+        {
+            let zayif = pencere.as_weak();
             let sahne = sahne_fare;
             pencere.on_fare(move |tur, x, y| {
                 if let Some(p) = zayif.upgrade() {

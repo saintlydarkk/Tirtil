@@ -21,9 +21,16 @@ export global Tema {
 }
 
 // Alt çubuktaki renkli tuş simgesi: (A), (B) gibi.
+/// Ekrandaki A/B tuş simgelerine fareyle tıklanınca o tuşa basılmış gibi olur.
+export global Tuslar {
+    callback bas(string);
+}
+
 export component TusSimgesi inherits Rectangle {
     in property <string> harf;
     in property <color> renk;
+    /// Fareyle tıklanınca (alt çubuktaki A/B ipuçları tıklanabilir).
+    callback tiklandi();
     width: 20px;
     height: 20px;
     border-radius: 10px;
@@ -35,6 +42,17 @@ export component TusSimgesi inherits Rectangle {
         font-weight: 700;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+    TouchArea {
+        x: -6px;
+        y: -6px;
+        width: parent.width + 12px;
+        height: parent.height + 12px;
+        mouse-cursor: pointer;
+        clicked => {
+            root.tiklandi();
+            Tuslar.bas(root.harf == "A" ? Key.Return : Key.Escape);
+        }
     }
 }
 

@@ -10,7 +10,7 @@ name = "tirtil"
 path = "src/main.rs"
 
 [dependencies]
-slint = { workspace = true, features = ["unstable-wgpu-30", "renderer-femtovg-wgpu"] }
+slint = { workspace = true, features = ["unstable-wgpu-30", "renderer-femtovg-wgpu", "unstable-winit-030"] }
 tirtil-kup = { path = "../tirtil-kup" }
 tirtil-ses = { path = "../tirtil-ses" }
 tirtil-contacts = { path = "../tirtil-contacts" }

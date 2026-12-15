@@ -2,13 +2,13 @@
 // 3D küp Rust + wgpu ile bir dokuya çizilir ve burada `kup-dokusu` olarak gösterilir.
 // Kenar yazıları, önizleme yüzü ve bölümler Slint ile çizilir.
 
-import { Tema, TusSimgesi, Panel } from "tema.slint";
+import { Tema, TusSimgesi, Panel, Tuslar } from "tema.slint";
 import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 import { CihazlarBolumu, CihazVeri, CihazSatiri } from "cihazlar.slint";
 import { AktarimlarBolumu, TeklifPenceresi, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir } from "aktarimlar.slint";
 import { AgBolumu, AgVeri, AgSatiri, AgOlcum } from "ag.slint";
 import { AyarlarBolumu, AyarVeri, AyarSatiri } from "ayarlar.slint";
-export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum, AyarVeri, AyarSatiri }
+export { Tuslar, ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum, AyarVeri, AyarSatiri }
 
 /// LED başlığın bir noktası (nokta biriminde konum).
 export struct LedNokta {
@@ -121,6 +121,8 @@ export component AnaPencere inherits Window {
     callback tus(string);
     // Fareyle küp: tur 0 basıldı, 1 sürükleniyor, 2 bırakıldı (x, y mantıksal piksel)
     callback fare(int, float, float);
+    // Önizlemede bir seçeneğe tıklandı
+    callback onizleme-tikla(int);
     callback gonder(string);
 
     public function menu-odak() {
@@ -212,6 +214,10 @@ export component AnaPencere inherits Window {
                     background: i == root.onizleme-secim ? #F2C14E33 : #0000;
                     border-width: i == root.onizleme-secim ? 2px : 0px;
                     border-color: Tema.vurgu;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.onizleme-tikla(i); }
+                    }
                     VerticalLayout {
                         padding-left: 14px;
                         alignment: center;
