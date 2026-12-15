@@ -59,6 +59,9 @@ pub struct KupSahnesi {
     basilan_kare: Option<u32>,
     /// Farenin ileri tuşu için: geri çıkılan ekranlar (en sonuncusu en üstte).
     ileri_gecmisi: Vec<Ekran>,
+    /// Bölüme girerken küp minik küplere dağılır, çıkarken toplanır: (başlangıç, dağılıyor mu).
+    dagilma: Option<(Instant, bool)>,
+    onceki_bolumde: bool,
     isinma_bas: Option<Instant>,
 }
 
@@ -143,6 +146,8 @@ impl KupSahnesi {
             son_kare_ani: None,
             basilan_kare: None,
             ileri_gecmisi: Vec::new(),
+            dagilma: None,
+            onceki_bolumde: false,
             isinma_bas: None,
         }));
         SAHNE.with(|z| *z.borrow_mut() = Rc::downgrade(&sahne));
@@ -256,6 +261,50 @@ impl KupSahnesi {
     }
 }
 
+/// Dağılma / toplanma animasyonunun süresi (sn).
+const DAGILMA_SURESI: f32 = 0.75;
+/// Kaç minik küp.
+const MINIK_SAYISI: usize = 36;
+
+/// Basit, tekrarlanabilir sözde rastgele sayı (0..1).
+fn karistir(i: usize, tuz: u32) -> f32 {
+    let mut x = (i as u32).wrapping_mul(0x9E37_79B9) ^ tuz.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x & 0xFFFF) as f32 / 65535.0
+}
+
+/// Küpten çıkıp ekrana yayılan (ya da geri toplanan) minik küpler.
+/// `p`: 0..1 ilerleme; `dagil`: true ise küpten dışarı, false ise dışarıdan küpe.
+fn minik_kupler(p: f32, dagil: bool, zaman: f32) -> Vec<KupDurumu> {
+    let t = if dagil { p } else { 1.0 - p };
+    // Yumuşak çıkış: hızlı başlar, yavaşlayarak yerine oturur.
+    let e = 1.0 - (1.0 - t).powi(3);
+    (0..MINIK_SAYISI)
+        .map(|i| {
+            let (a, b, c) = (karistir(i, 1), karistir(i, 2), karistir(i, 3));
+            // Küpün yüzeyinde bir başlangıç noktası
+            let bas = [(a - 0.5) * 1.2, (b - 0.5) * 1.2];
+            // Ekranda, ızgaraya oturan bir bitiş noktası
+            let son = [((a - 0.5) * 7.0 * 2.0).round() / 2.0, ((b - 0.5) * 4.0 * 2.0).round() / 2.0];
+            let gecikme = c * 0.25;
+            let ee = ((e - gecikme) / (1.0 - gecikme)).clamp(0.0, 1.0);
+            KupDurumu {
+                rx: zaman * 2.0 + c * 6.0,
+                ry: zaman * 1.5 + a * 6.0,
+                rz: b * 3.0,
+                olcek: 0.07 + 0.05 * c,
+                konum: [bas[0] + (son[0] - bas[0]) * ee, bas[1] + (son[1] - bas[1]) * ee],
+                saydamlik: (1.0 - ee).powf(0.7) * if dagil { 1.0 } else { (p * 3.0).min(1.0) },
+                zaman,
+                zemin: Some(-50.0),
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
 /// Küp çiziciyi kurar ve menü adlarını ön yüzün kenarlarına yazar.
 fn menu_cizicisi(cihaz: &tirtil_kup::wgpu::Device, kuyruk: &tirtil_kup::wgpu::Queue) -> KupCizici {
     let mut c = KupCizici::yeni(cihaz, kuyruk);
@@ -326,7 +375,7 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     let ana_menude = matches!(s.menu.ekran, Ekran::Ana { .. }) && !s.acilista();
     let hedef_salinim = if ana_menude { 1.0 } else { 0.0 };
     s.salinim += (hedef_salinim - s.salinim) * (dt * 3.0).min(1.0);
-    let hareketli = !s.durdu() || s.acilista() || s.salinim > 0.001;
+    let hareketli = !s.durdu() || s.acilista() || s.salinim > 0.001 || s.dagilma.is_some();
 
     // Atlanan müzik kısıldıysa bırak.
     if s.muzik_bitis.is_some_and(|b| simdi >= b) {
@@ -392,6 +441,21 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
         None if s.bekleyen_acilis.is_some() => Vec::new(),
         None => vec![durum],
     };
+    // Bölüme giriş/çıkış: minik küplerin dağılıp toplanması.
+    let bolumde = matches!(s.menu.ekran, Ekran::Bolum { .. });
+    if bolumde != s.onceki_bolumde {
+        s.onceki_bolumde = bolumde;
+        s.dagilma = Some((simdi, bolumde));
+    }
+    let mut kupler = kupler;
+    if let Some((bas, dagil)) = s.dagilma {
+        let gecen = (simdi - bas).as_secs_f32();
+        if gecen >= DAGILMA_SURESI {
+            s.dagilma = None;
+        } else {
+            kupler.extend(minik_kupler(gecen / DAGILMA_SURESI, dagil, s.zaman));
+        }
+    }
 
     // 3D küp
     let dogrudan = s.dogrudan;
@@ -750,3 +814,25 @@ pub fn tus_cevir(metin: &str) -> Option<Tus> {
 // `Model` trait'i set_row_data için gerekli.
 #[allow(unused_imports)]
 use Model as _;
+
+#[cfg(test)]
+mod dagilma_testleri {
+    use super::*;
+
+    #[test]
+    fn dagilma_kupten_baslar_ve_soner() {
+        let bas = minik_kupler(0.0, true, 0.0);
+        assert_eq!(bas.len(), MINIK_SAYISI);
+        assert!(bas.iter().all(|k| k.konum[0].abs() <= 0.61 && k.konum[1].abs() <= 0.61 && k.saydamlik > 0.99));
+        let son = minik_kupler(1.0, true, 0.0);
+        assert!(son.iter().all(|k| k.saydamlik < 0.01));
+        // Yayılınca ekrana dağılmış olmalı
+        assert!(son.iter().any(|k| k.konum[0].abs() > 2.0));
+    }
+
+    #[test]
+    fn toplanma_kupte_biter() {
+        let son = minik_kupler(1.0, false, 0.0);
+        assert!(son.iter().all(|k| k.konum[0].abs() <= 0.61 && k.konum[1].abs() <= 0.61));
+    }
+}

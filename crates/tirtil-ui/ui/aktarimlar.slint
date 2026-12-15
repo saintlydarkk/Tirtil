@@ -121,7 +121,7 @@ export component AktarimlarBolumu inherits Rectangle {
                         height: s.tur == 2 ? 54px : s.tur == 0 ? 30px : 36px;
                         border-radius: 8px;
                         property <bool> secili: i == AktarimVeri.secim && AktarimVeri.katman == 0;
-                        background: self.secili ? (AktarimVeri.odak == 0 ? Tema.cizgi : Tema.panel-acik) : (s.tur == 1 ? #F2C14E1F : transparent);
+                        background: self.secili ? (AktarimVeri.odak == 0 ? Tema.secim-zemini : Tema.panel-acik) : (s.tur == 1 ? #F2C14E1F : transparent);
                         border-width: s.tur == 1 ? 1px : 0px;
                         border-color: Tema.vurgu;
                         VerticalLayout {
@@ -231,13 +231,13 @@ export component AktarimlarBolumu inherits Rectangle {
                     border-radius: 8px;
                     property <bool> secili: AktarimVeri.odak == 1 && i == AktarimVeri.eylem-secim && AktarimVeri.katman == 0;
                     property <bool> tehlikeli: i == AktarimVeri.tehlikeli-eylem;
-                    background: self.secili ? (self.tehlikeli ? #C8374A55 : Tema.cizgi) : #FFFFFF08;
-                    border-width: self.secili ? 1px : 0px;
+                    background: self.secili ? (self.tehlikeli ? #C8374A55 : Tema.secim-zemini) : transparent;
+                    border-width: 0px;
                     border-color: self.tehlikeli ? Tema.b-tusu : Tema.vurgu;
                     Text {
                         x: 14px;
                         height: parent.height;
-                        text: (secili ? "▶ " : "   ") + e;
+                        text: (secili ? "■ " : "□ ") + e;
                         color: tehlikeli ? #F09595 : (secili ? Tema.yazi : Tema.yazi-soluk);
                         font-size: 14px;
                         font-weight: secili ? 700 : 400;

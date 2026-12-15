@@ -53,7 +53,7 @@ export component AgBolumu inherits Rectangle {
                     for s[i] in AgVeri.satirlar : Rectangle {
                         height: s.tur == 0 ? 30px : 40px;
                         border-radius: 8px;
-                        background: i == AgVeri.secim ? (AgVeri.odak == 0 ? Tema.cizgi : Tema.panel-acik) : transparent;
+                        background: i == AgVeri.secim ? (AgVeri.odak == 0 ? Tema.secim-zemini : Tema.panel-acik) : transparent;
                         HorizontalLayout {
                             padding-left: s.tur == 0 ? 4px : 10px;
                             padding-right: 10px;
@@ -152,14 +152,14 @@ export component AgBolumu inherits Rectangle {
                     height: 36px;
                     border-radius: 8px;
                     property <bool> secili: AgVeri.odak == 1 && i == AgVeri.eylem-secim;
-                    background: self.secili ? Tema.cizgi : #FFFFFF08;
-                    border-width: self.secili ? 1px : 0px;
+                    background: self.secili ? Tema.secim-zemini : transparent;
+                    border-width: 0px;
                     border-color: Tema.vurgu;
                     opacity: AgVeri.calisiyor ? 0.4 : 1.0;
                     Text {
                         x: 14px;
                         height: parent.height;
-                        text: (secili ? "▶ " : "   ") + e;
+                        text: (secili ? "■ " : "□ ") + e;
                         color: secili ? Tema.yazi : Tema.yazi-soluk;
                         font-size: 14px;
                         font-weight: secili ? 700 : 400;

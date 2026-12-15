@@ -29,7 +29,7 @@ component Hane inherits Rectangle {
     width: 58px;
     height: 78px;
     border-radius: 10px;
-    background: root.secili ? Tema.panel-acik : #120E33;
+    background: root.secili ? Tema.secim-zemini : transparent;
     border-width: 2px;
     border-color: root.secili ? Tema.vurgu : Tema.cizgi;
     Text {
@@ -128,7 +128,7 @@ export component CihazlarBolumu inherits Rectangle {
                         height: s.tur == 0 ? 30px : s.tur == 5 ? 46px : 36px;
                         border-radius: 8px;
                         property <bool> secili: i == CihazVeri.secim && CihazVeri.katman == 0;
-                        background: self.secili ? (CihazVeri.odak == 0 ? Tema.cizgi : Tema.panel-acik) : (s.tur == 1 ? #F2C14E1F : transparent);
+                        background: self.secili ? (CihazVeri.odak == 0 ? Tema.secim-zemini : Tema.panel-acik) : (s.tur == 1 ? #F2C14E1F : transparent);
                         border-width: s.tur == 1 ? 1px : 0px;
                         border-color: Tema.vurgu;
                         HorizontalLayout {
@@ -197,13 +197,13 @@ export component CihazlarBolumu inherits Rectangle {
                     border-radius: 8px;
                     property <bool> secili: CihazVeri.odak == 1 && i == CihazVeri.eylem-secim && CihazVeri.katman == 0;
                     property <bool> tehlikeli: i == CihazVeri.tehlikeli-eylem;
-                    background: self.secili ? (self.tehlikeli ? #C8374A55 : Tema.cizgi) : #FFFFFF08;
-                    border-width: self.secili ? 1px : 0px;
+                    background: self.secili ? (self.tehlikeli ? #C8374A55 : Tema.secim-zemini) : transparent;
+                    border-width: 0px;
                     border-color: self.tehlikeli ? Tema.b-tusu : Tema.vurgu;
                     Text {
                         x: 14px;
                         height: parent.height;
-                        text: (secili ? "▶ " : "   ") + e;
+                        text: (secili ? "■ " : "□ ") + e;
                         color: tehlikeli ? #F09595 : (secili ? Tema.yazi : Tema.yazi-soluk);
                         font-size: 14px;
                         font-weight: secili ? 700 : 400;
@@ -332,7 +332,7 @@ export component CihazlarBolumu inherits Rectangle {
                     for ad[i] in CihazVeri.secim-listesi : Rectangle {
                         height: 40px;
                         border-radius: 8px;
-                        background: i == CihazVeri.secenek ? Tema.cizgi : #FFFFFF08;
+                        background: i == CihazVeri.secenek ? Tema.secim-zemini : transparent;
                         border-width: i == CihazVeri.secenek ? 1px : 0px;
                         border-color: Tema.vurgu;
                         Text {

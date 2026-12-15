@@ -4,6 +4,13 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a9 — Kare taşlar ve dağılan küp
+- Bütün listelerde (Ağ, Dosyalar, Arkadaşlar ve cihazlar) seçili satır kutu yerine soldan sönen LED parıltısıyla belli olur; kenarlıklar kalktı.
+- Eylem listelerinde "▶" yerine kare taşlar: seçili ■, diğerleri □.
+- Cihaz kartlarının koyu kutu zemini kaldırıldı, ızgaralı zeminin üstünde duruyorlar.
+- Bir bölüme girerken küp 36 minik küpe ayrılıp ekrana yayılır ve söner; bölümden çıkarken minik küpler geri toplanıp küpü kurar (0,75 sn).
+- Not: dağılma burada yalnızca testlerle doğrulandı, ekran kartında görülmedi.
+
 ## 0.3.0-a8 — Gamepad
 - Xbox (Series dahil, kablosuz adaptörle de), PlayStation (DualSense / DualShock), Nintendo Switch Pro ve diğer kumandalar.
 - Yön tuşları ve sol çubukla gezinme (basılı tutunca tekrar eder); onay ve geri tuşları programın her yerinde çalışır. Start = onay, Select/Back = geri.
@@ -58,7 +65,7 @@ Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'd
 - Eski tasarım `tasarim-v0.2` dalına alındı; yeni çalışma `kup-yeni` dalında.
 
 ## Sıradakiler
-- Kare kare tasarımın devamı: listelerde kare taşlar, bölüme girerken küpün dağılıp ekranı kurması.
+- Kare kare tasarımın devamı: sohbet ekranı, noktalı değerlerin diğer bölümlere yayılması.
 - Minyatür teması (GameCube + 3D Dot Game Heroes), tıklamada küplerin kabarıp zıplaması.
 - İp ve mini mod (nefes alan küçük küp, sağ tık menüsü).
 - Açılışın video olarak kaydedilip oynatılması seçeneği.
