@@ -156,8 +156,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::default())
             .select()
     };
-    let dogrudan = match wgpu_sec() {
-        Ok(()) => true,
+    kayit::dosyaya_yaz(&veri_klasoru().join("tirtil-gunluk.txt"));
+    kayit!("Tırtıl {} başlıyor ({} / {}).", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    // Teşhis için: TIRTIL_UYUMLU=1 verilirse ekran kartı yolu denenmez, uyumlu mod kullanılır.
+    let uyumlu_iste = std::env::var("TIRTIL_UYUMLU").is_ok_and(|v| v == "1");
+    let dogrudan = match if uyumlu_iste { Err(slint::PlatformError::Other("TIRTIL_UYUMLU=1".into())) } else { wgpu_sec() } {
+        Ok(()) => {
+            kayit!("Çizim: ekran kartı (wgpu, doğrudan).");
+            true
+        }
         Err(e) => {
             kayit!("Uyarı: ekran kartıyla pencere açılamadı ({e}); uyumlu moda geçiliyor.");
             false

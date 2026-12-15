@@ -4,6 +4,11 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a10 — Teşhis
+- Program her açılışta veri klasörüne `tirtil-gunluk.txt` yazar (Windows: `%APPDATA%\Tirtil\tirtil-gunluk.txt`): sürüm, çizim yolu (ekran kartı / uyumlu), küp çizicisinin kurulması, ilk karenin ekrana verilmesi, açılan bölümler, hatalar.
+- `TIRTIL_UYUMLU=1` ile ekran kartı yolu atlanıp uyumlu modda açılır (sorunun ekran kartı yolunda olup olmadığını anlamak için).
+- Küp dokusu arayüze verilemezse artık sessizce geçilmiyor, günlüğe hata yazılıyor.
+
 ## 0.3.0-a9 — Kare taşlar ve dağılan küp
 - Bütün listelerde (Ağ, Dosyalar, Arkadaşlar ve cihazlar) seçili satır kutu yerine soldan sönen LED parıltısıyla belli olur; kenarlıklar kalktı.
 - Eylem listelerinde "▶" yerine kare taşlar: seçili ■, diğerleri □.

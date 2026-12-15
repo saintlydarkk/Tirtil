@@ -197,8 +197,10 @@ impl KupSahnesi {
                     if let (slint::RenderingState::RenderingSetup, slint::GraphicsAPI::WGPU30 { device, queue, .. }) =
                         (durum, api)
                     {
+                        kayit!("Ekran kartı hazır; küp çizicisi kuruluyor.");
                         let mut s = sahne.borrow_mut();
                         s.cizici = Some(menu_cizicisi(device, queue));
+                        kayit!("Küp çizicisi hazır.");
                         s.gpu = Some((device.clone(), queue.clone()));
                         let zayif = zayif.clone();
                         let sahne2 = sahne.clone();
@@ -260,6 +262,9 @@ impl KupSahnesi {
         self.rx.durdu() && self.ry.durdu() && self.olcek.durdu() && self.saydam.durdu() && self.renk.iter().all(|r| r.durdu())
     }
 }
+
+static ILK_KARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static KARE_HATASI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Dağılma / toplanma animasyonunun süresi (sn).
 const DAGILMA_SURESI: f32 = 0.75;
@@ -463,8 +468,18 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     if let (Some(cizici), Some((cihaz, kuyruk))) = (cizici.as_mut(), gpu.as_ref()) {
         if dogrudan {
             let doku = cizici.ciz_coklu(cihaz, kuyruk, boyut.0, boyut.1, &kupler);
-            if let Ok(resim) = slint::Image::try_from(doku) {
-                p.set_kup_dokusu(resim);
+            match slint::Image::try_from(doku) {
+                Ok(resim) => {
+                    if !ILK_KARE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        kayit!("İlk küp karesi ekrana verildi ({}×{}).", boyut.0, boyut.1);
+                    }
+                    p.set_kup_dokusu(resim);
+                }
+                Err(e) => {
+                    if !KARE_HATASI.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        kayit!("HATA: küp dokusu arayüze verilemedi: {e:?}");
+                    }
+                }
             }
         } else {
             // Uyumlu mod: yarı çözünürlükte çiz, işlemci belleğine kopyala.
@@ -716,6 +731,7 @@ fn ekrani_uygula(p: &AnaPencere, sahne: &Paylasimli) {
         Ekran::Bolum { yon, secim } => {
             p.set_ekran(2);
             p.set_bolum(bolum_kimligi(yon, secim).into());
+            kayit!("Bölüm açıldı: {}", bolum_kimligi(yon, secim));
             let baslik = YUZLER[yon.sira()].secenekler[secim];
             p.set_bolum_baslik(baslik.into());
             let (noktalar, genislik) = crate::nokta_yazi::noktalar(baslik);
