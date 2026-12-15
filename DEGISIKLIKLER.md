@@ -4,6 +4,11 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a13 — Linux / SteamOS'ta cihaz bulma
+- Ev ağı duyurusu artık genel yayının (255.255.255.255) yanında ağın kendi yayın adresine de (ör. 192.168.1.255) gönderiliyor; bazı Linux / SteamOS ağlarında genel yayın dışarı çıkmıyor.
+- Duyuru gönderilemezse hata günlüğe yazılıyor; bulunan her cihaz ve cihazın kendi ev ağı adresi de günlükte.
+- "Cihaz bulunamadı" penceresine Linux / SteamOS ipucu eklendi.
+
 ## 0.3.0-a12 — Açılış görüntüsü için ikinci düzeltme
 - Küp artık iki doku arasında sırayla çiziliyor: arayüz her karede gerçekten yeni bir doku görüyor. Aynı doku verilince bazı sistemlerde (Windows/DirectX) değiştiği anlaşılmıyor, açılış siyah kalıyordu.
 - Ekran kartı yolu (Vulkan, yazılım sürücüsüyle) burada ilk kez denendi: açılış baştan sona görüntülü oynuyor, fareyle bölümler açılıyor.

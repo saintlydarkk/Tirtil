@@ -98,9 +98,24 @@ impl Dugum {
         let s = soket.clone();
         tokio::spawn(async move {
             let hedef = SocketAddr::new(Ipv4Addr::BROADCAST.into(), YAYIN_PORTU);
+            let mut hata_bildirildi = false;
             loop {
                 if d.ic.yayin.gorunur.load(Ordering::Relaxed) {
-                    let _ = s.send_to(&d.duyuru(false), hedef).await;
+                    // Genel yayın (255.255.255.255) bazı Linux / SteamOS ağlarında dışarı çıkmaz;
+                    // bu ağın kendi yayın adresine (ör. 192.168.1.255) de gönder.
+                    let mut hedefler = vec![hedef];
+                    if let Some(ip) = yerel_ip() {
+                        let o = ip.octets();
+                        hedefler.push(SocketAddr::new(Ipv4Addr::new(o[0], o[1], o[2], 255).into(), YAYIN_PORTU));
+                    }
+                    for h in hedefler {
+                        if let Err(e) = s.send_to(&d.duyuru(false), h).await {
+                            if !hata_bildirildi {
+                                hata_bildirildi = true;
+                                d.olay(Olay::Hata(format!("ev ağı duyurusu gönderilemedi ({h}): {e}"))).await;
+                            }
+                        }
+                    }
                 }
                 tokio::time::sleep(ARALIK).await;
             }

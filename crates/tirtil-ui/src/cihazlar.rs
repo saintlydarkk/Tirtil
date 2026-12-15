@@ -277,6 +277,7 @@ impl Cihazlar {
     pub fn olay(&mut self, p: &AnaPencere, olay: &Olay) {
         match olay {
             Olay::CihazBulundu { id, ad } => {
+                crate::kayit!("Ev ağında cihaz bulundu: {} ({})", ad.as_deref().unwrap_or("adsız"), &id.to_string()[..10]);
                 let yeni = !self.yakindakiler.contains_key(id);
                 self.yakindakiler.insert(*id, ad.clone());
                 if let (Some(k), Some(ad)) = (self.rehber.bul_mut(&id.to_string()), ad) {
@@ -1027,6 +1028,7 @@ impl Cihazlar {
                      • İki cihaz aynı ev ağında mı (misafir ağı değil)?\n\
                      • Windows: güvenlik duvarı Tırtıl'a izin veriyor mu? Ağ “Özel” olarak mı ayarlı?\n\
                      • Mac: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ → Tırtıl açık mı?\n\
+                     • Linux / SteamOS: güvenlik duvarı varsa UDP 47474 ve 5353 açık mı? (Steam Deck'te Masaüstü Modu)\n\
                      • Öbür cihazda Tırtıl açık ve “Görünmez” değil mi?\n\n\
                      Olmazsa öbür cihazın IP adresiyle ekleyebilirsin; adres onun kod ekranında yazar."
                 } else {

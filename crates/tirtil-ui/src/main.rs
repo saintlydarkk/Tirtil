@@ -158,6 +158,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     kayit::dosyaya_yaz(&veri_klasoru().join("tirtil-gunluk.txt"));
     kayit!("Tırtıl {} başlıyor ({} / {}).", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    match tirtil_net::yerel_ip() {
+        Some(ip) => kayit!("Ev ağındaki adresim: {ip}"),
+        None => kayit!("Uyarı: ev ağı adresi bulunamadı (ağa bağlı değil mi?)"),
+    }
     // Teşhis için: TIRTIL_UYUMLU=1 verilirse ekran kartı yolu denenmez, uyumlu mod kullanılır.
     let uyumlu_iste = std::env::var("TIRTIL_UYUMLU").is_ok_and(|v| v == "1");
     let dogrudan = match if uyumlu_iste { Err(slint::PlatformError::Other("TIRTIL_UYUMLU=1".into())) } else { wgpu_sec() } {
