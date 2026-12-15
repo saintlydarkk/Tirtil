@@ -14,6 +14,7 @@ mod kayit;
 mod ag;
 mod ayar_ekrani;
 mod aktarimlar;
+mod bildirim;
 mod cihazlar;
 mod gamepad;
 mod kup_menu;
@@ -213,6 +214,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan, acilis_ayari);
     pencere.global::<Tema>().set_yazi_tipi(ayarlar.gorunum.yazi_tipi.as_str().into());
+    bildirim::kur(&pencere, &ayarlar.bildirim, &ayarlar.gorunum.yazi_tipi);
     for h in kup_sahnesi::sesleri_uygula(&ayarlar.ses) {
         kayit!("Uyarı: ses dosyası okunamadı — {h}");
     }
@@ -677,6 +679,8 @@ fn olayi_isle(p: &AnaPencere, olay: Olay) {
         Olay::MesajGeldi { kimden, mesaj } => {
             let ad = cihazlarla(|c| c.gorunen_ad(kimden)).flatten().unwrap_or_else(|| mesaj.gonderen_adi.clone());
             sohbete_ekle(p, &format!("{ad}: {}", mesaj.metin));
+            let onizleme = bildirim::mesaj_onizleme();
+            bildirim::goster(bildirim::Tur::Mesaj, &ad, if onizleme { &mesaj.metin } else { "Yeni mesaj" });
         }
         Olay::EslesmemisReddedildi { id } => {
             kayit!("Eşleşmemiş cihazdan gelen bağlantı reddedildi: {}", id.fmt_short());

@@ -4,6 +4,13 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a14 — Bildirimler (1. adım)
+- Tırtıl arka plandayken (başka pencere öndeyken, küçültülmüşken) ekranın köşesinde Tırtıl temasında bildirim çıkar: siyah ızgaralı zemin, renkli kare taş, noktalı tür başlığı (MESAJ yeşil, DOSYA turuncu, AKTARIM camgöbeği).
+- Bildirim gelen durumlar: yeni mesaj, dosya gönderme isteği, gelen dosyaların bitmesi. En fazla 3 bildirim üst üste; tıklayınca Tırtıl öne gelir; × ile kapanır.
+- Ayarlar → BİLDİRİMLER: aç/kapa, mesaj, dosya, mesajı bildirimde göster, bildirim sesi, köşe (sağ alt / sağ üst / sol alt / sol üst), ekranda kalma süresi.
+- Ses ve görüntülü arama bildirimleri o özelliklerle birlikte gelecek.
+- Sıradaki: program kapansa da arka planda çalışma (tepsi simgesi), bilgisayar açılınca başlama.
+
 ## 0.3.0-a13 — Linux / SteamOS'ta cihaz bulma
 - Ev ağı duyurusu artık genel yayının (255.255.255.255) yanında ağın kendi yayın adresine de (ör. 192.168.1.255) gönderiliyor; bazı Linux / SteamOS ağlarında genel yayın dışarı çıkmıyor.
 - Duyuru gönderilemezse hata günlüğe yazılıyor; bulunan her cihaz ve cihazın kendi ev ağı adresi de günlükte.

@@ -693,6 +693,17 @@ fn yon_tusu(y: Yon) -> Tus {
     }
 }
 
+/// Bildirim geldiğinde kısa ses (menü seslerinin "giriş" sesi).
+pub fn bildirim_sesi() {
+    SAHNE.with(|z| {
+        if let Some(sahne) = z.borrow().upgrade() {
+            if let Some(e) = &sahne.borrow().efekt {
+                e.cal(tirtil_ses::Efekt::Ileri);
+            }
+        }
+    });
+}
+
 /// Menü sonucuna uygun efekti çalar.
 pub fn ses_cal(sahne: &Paylasimli, sonuc: Sonuc) {
     use tirtil_ses::Efekt;

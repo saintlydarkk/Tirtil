@@ -95,13 +95,25 @@ impl Default for Ag {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bildirim {
+    /// Bildirim gelince kısa bir ses çalsın mı
     pub ses: bool,
+    /// Mesaj bildiriminde mesajın kendisi görünsün mü (kapalıysa yalnızca "Yeni mesaj")
     pub mesaj_onizleme: bool,
+    /// Bildirimler açık mı
+    pub acik: bool,
+    /// Gelen mesajlar için bildirim
+    pub mesaj: bool,
+    /// Gelen dosya teklifleri ve biten aktarımlar için bildirim
+    pub dosya: bool,
+    /// Bildirimin çıkacağı köşe: "sag-alt", "sag-ust", "sol-alt", "sol-ust"
+    pub kose: String,
+    /// Bildirimin ekranda kalma süresi (saniye)
+    pub sure_sn: u32,
 }
 
 impl Default for Bildirim {
     fn default() -> Self {
-        Self { ses: true, mesaj_onizleme: true }
+        Self { ses: true, mesaj_onizleme: true, acik: true, mesaj: true, dosya: true, kose: "sag-alt".into(), sure_sn: 6 }
     }
 }
 

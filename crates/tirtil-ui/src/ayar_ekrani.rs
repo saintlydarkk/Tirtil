@@ -35,11 +35,19 @@ enum Ayar {
     /// Özel ses dosyası: 0 hareket, 1 giriş, 2 geri, 3 geçersiz.
     OzelSes(u8),
     AcilisMuzigiDosyasi,
+    BildirimAcik,
+    BildirimMesaj,
+    BildirimDosya,
+    BildirimOnizleme,
+    BildirimSesi,
+    BildirimKose,
+    BildirimSure,
     GamepadAcik,
     GamepadTuru,
     OluBolge,
 }
 
+const KOSELER: [(&str, &str); 4] = [("sag-alt", "Sağ alt"), ("sag-ust", "Sağ üst"), ("sol-alt", "Sol alt"), ("sol-ust", "Sol üst")];
 const GAMEPAD_TURLERI: [(&str, &str); 4] =
     [("otomatik", "Otomatik"), ("xbox", "Xbox"), ("playstation", "PlayStation"), ("nintendo", "Nintendo")];
 
@@ -136,6 +144,14 @@ impl AyarEkrani {
                 Ayar(self::Ayar::OzelSes(1)),
                 Ayar(self::Ayar::OzelSes(2)),
                 Ayar(self::Ayar::OzelSes(3)),
+                Baslik("BİLDİRİMLER"),
+                Ayar(self::Ayar::BildirimAcik),
+                Ayar(self::Ayar::BildirimMesaj),
+                Ayar(self::Ayar::BildirimDosya),
+                Ayar(self::Ayar::BildirimOnizleme),
+                Ayar(self::Ayar::BildirimSesi),
+                Ayar(self::Ayar::BildirimKose),
+                Ayar(self::Ayar::BildirimSure),
                 Baslik("GAMEPAD"),
                 Ayar(self::Ayar::GamepadAcik),
                 Ayar(self::Ayar::GamepadTuru),
@@ -223,6 +239,16 @@ impl AyarEkrani {
                 let i = SES_PAKETLERI.iter().position(|(k, _)| *k == g.ses.ses_paketi).unwrap_or(0) as i32;
                 g.ses.ses_paketi = SES_PAKETLERI[(i + yon).rem_euclid(SES_PAKETLERI.len() as i32) as usize].0.into();
             }
+            Ayar::BildirimAcik => g.bildirim.acik = !g.bildirim.acik,
+            Ayar::BildirimMesaj => g.bildirim.mesaj = !g.bildirim.mesaj,
+            Ayar::BildirimDosya => g.bildirim.dosya = !g.bildirim.dosya,
+            Ayar::BildirimOnizleme => g.bildirim.mesaj_onizleme = !g.bildirim.mesaj_onizleme,
+            Ayar::BildirimSesi => g.bildirim.ses = !g.bildirim.ses,
+            Ayar::BildirimKose => {
+                let i = KOSELER.iter().position(|(k, _)| *k == g.bildirim.kose).unwrap_or(0) as i32;
+                g.bildirim.kose = KOSELER[(i + yon).rem_euclid(4) as usize].0.into();
+            }
+            Ayar::BildirimSure => g.bildirim.sure_sn = (g.bildirim.sure_sn as i32 + yon * 2).clamp(2, 30) as u32,
             Ayar::GamepadAcik => g.gamepad.acik = !g.gamepad.acik,
             Ayar::GamepadTuru => {
                 let i = GAMEPAD_TURLERI.iter().position(|(k, _)| *k == g.gamepad.tur).unwrap_or(0) as i32;
@@ -311,6 +337,13 @@ impl AyarEkrani {
             }
             Ayar::YaziTipi => crate::yazi_tipini_uygula(&self.ayarlar),
             Ayar::GamepadAcik | Ayar::GamepadTuru | Ayar::OluBolge => crate::gamepad::ayarla(&self.ayarlar.gamepad),
+            Ayar::BildirimAcik
+            | Ayar::BildirimMesaj
+            | Ayar::BildirimDosya
+            | Ayar::BildirimOnizleme
+            | Ayar::BildirimSesi
+            | Ayar::BildirimKose
+            | Ayar::BildirimSure => crate::bildirim::ayarla(&self.ayarlar.bildirim, &self.ayarlar.gorunum.yazi_tipi),
             Ayar::MenuSesleri | Ayar::MenuSesDuzeyi | Ayar::SesPaketi | Ayar::OzelSes(_) => {
                 for h in crate::kup_sahnesi::sesleri_uygula(&self.ayarlar.ses) {
                     crate::kayit!("Uyarı: ses dosyası okunamadı — {h}");
@@ -503,6 +536,13 @@ impl AyarEkrani {
             Ayar::SesPaketi => {
                 (SES_PAKETLERI.iter().find(|(k, _)| *k == g.ses.ses_paketi).map_or("Cam", |(_, a)| a).into(), true)
             }
+            Ayar::BildirimAcik => (acik(g.bildirim.acik), true),
+            Ayar::BildirimMesaj => (acik(g.bildirim.mesaj), true),
+            Ayar::BildirimDosya => (acik(g.bildirim.dosya), true),
+            Ayar::BildirimOnizleme => (acik(g.bildirim.mesaj_onizleme), true),
+            Ayar::BildirimSesi => (acik(g.bildirim.ses), true),
+            Ayar::BildirimKose => (KOSELER.iter().find(|(k, _)| *k == g.bildirim.kose).map_or("Sağ alt", |(_, a)| a).into(), true),
+            Ayar::BildirimSure => (format!("{} sn", g.bildirim.sure_sn), true),
             Ayar::GamepadAcik => (acik(g.gamepad.acik), true),
             Ayar::GamepadTuru => {
                 (GAMEPAD_TURLERI.iter().find(|(k, _)| *k == g.gamepad.tur).map_or("Otomatik", |(_, a)| a).into(), true)
@@ -545,6 +585,13 @@ impl AyarEkrani {
                 Ayar::SesPaketi => "Ses paketi",
                 Ayar::OzelSes(n) => OZEL_SES_ADLARI[(*n as usize).min(3)],
                 Ayar::AcilisMuzigiDosyasi => "Açılış müziği dosyası",
+                Ayar::BildirimAcik => "Bildirimler",
+                Ayar::BildirimMesaj => "Mesaj bildirimi",
+                Ayar::BildirimDosya => "Dosya bildirimi",
+                Ayar::BildirimOnizleme => "Mesajı bildirimde göster",
+                Ayar::BildirimSesi => "Bildirim sesi",
+                Ayar::BildirimKose => "Bildirimin köşesi",
+                Ayar::BildirimSure => "Ekranda kalma süresi",
                 Ayar::GamepadAcik => "Gamepad",
                 Ayar::GamepadTuru => "Gamepad türü",
                 Ayar::OluBolge => "Analog ölü bölge",
@@ -592,6 +639,13 @@ impl AyarEkrani {
                 Ayar::MenuSesDuzeyi => format!("Menü seslerinin düzeyi. %0 sessiz.{hemen}"),
                 Ayar::SesPaketi => format!("Hazır ses takımları:\nCam — cam ve marimba tınısı\nYumuşak — alçak, yuvarlak, yastık gibi\nRetro — eski konsollar gibi kare dalga bip'ler\n\nÖzel ses dosyası seçtiğin efektlerde senin dosyan çalar.{hemen}"),
                 Ayar::OzelSes(_) => format!("Bu an için kendi sesini seç (.wav, en fazla 3 sn).\nEnter / ▶: dosya seç · ◀: paketteki sese dön.{hemen}"),
+                Ayar::BildirimAcik => format!("Tırtıl arka plandayken (başka pencere öndeyken ya da küçültülmüşken) ekranın köşesinde Tırtıl temasında küçük bir bildirim çıkar. Tıklayınca Tırtıl öne gelir.{hemen}"),
+                Ayar::BildirimMesaj => format!("Yeni mesaj gelince bildirim.{hemen}"),
+                Ayar::BildirimDosya => format!("Dosya gönderilmek istenince ve gelen dosyalar bitince bildirim.{hemen}"),
+                Ayar::BildirimOnizleme => format!("Kapalıysa bildirimde mesajın kendisi değil yalnızca \"Yeni mesaj\" yazar.{hemen}"),
+                Ayar::BildirimSesi => format!("Bildirim gelince kısa bir ses (menü seslerinden \"giriş\" sesi).{hemen}"),
+                Ayar::BildirimKose => format!("Bildirimin çıkacağı ekran köşesi.{hemen}"),
+                Ayar::BildirimSure => format!("Bildirimin ekranda kalma süresi (2–30 sn).{hemen}"),
                 Ayar::GamepadAcik => format!(
                     "Xbox, PlayStation (DualSense/DualShock), Nintendo Switch Pro ve diğer kumandalarla kullanım. \
                      Yön tuşları ya da sol çubukla gezin; onay ve geri tuşlarıyla seç.\n\nŞu an bağlı: {}{hemen}",

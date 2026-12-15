@@ -1,0 +1,91 @@
+// Tırtıl bildirimi: ekranın köşesinde açılan, menüyle aynı dilde küçük pencere.
+// Siyah ızgaralı zemin, türüne göre renkli kare taş, noktalı (LED) tür başlığı.
+import { Tema, LedNokta, NoktaYazi } from "tema.slint";
+
+export struct BildirimOgesi {
+    tur: int,              // 0 mesaj, 1 dosya teklifi, 2 aktarım bitti, 3 hata
+    tur-noktalari: [LedNokta],
+    tur-genislik: float,
+    baslik: string,
+    metin: string,
+    saat: string,
+}
+
+export component BildirimPenceresi inherits Window {
+    in property <[BildirimOgesi]> ogeler;
+    in property <string> yazi-tipi: "Trebuchet MS";
+    callback tikla(int);
+    callback kapat(int);
+    no-frame: true;
+    always-on-top: true;
+    title: "Tırtıl bildirimi";
+    width: 380px;
+    height: max(1, ogeler.length) * 96px + 8px;
+    background: #000;
+    default-font-family: root.yazi-tipi;
+
+    // Soluk ızgara
+    for i in 20 : Rectangle { x: i * 24px; width: 1px; height: parent.height; background: Tema.izgara; }
+    for i in 30 : Rectangle { y: i * 24px; height: 1px; width: parent.width; background: Tema.izgara; }
+
+    for o[i] in root.ogeler : Rectangle {
+        property <color> renk: o.tur == 0 ? #8FE36A : o.tur == 1 ? #F2A63B : o.tur == 2 ? #5FD4E8 : #E0566A;
+        x: 4px;
+        y: 4px + i * 96px;
+        width: parent.width - 8px;
+        height: 88px;
+        background: @linear-gradient(90deg, #FFFFFF12 0%, #FFFFFF05 70%, #FFFFFF00 100%);
+        // Türüne göre renkli kare taş
+        Rectangle { x: 10px; y: 12px; width: 14px; height: 14px; background: parent.renk; }
+        Rectangle { x: 13px; y: 15px; width: 8px; height: 8px; background: #000000A0; }
+        NoktaYazi {
+            x: 34px;
+            y: 7px;
+            noktalar: o.tur-noktalari;
+            genislik: o.tur-genislik;
+            nokta: 2.2px;
+            renk: parent.renk;
+        }
+        Text {
+            x: parent.width - self.width - 30px;
+            y: 10px;
+            text: o.saat;
+            color: Tema.yazi-soluk;
+            font-size: 11px;
+        }
+        Text {
+            x: 12px;
+            y: 34px;
+            width: parent.width - 24px;
+            text: o.baslik;
+            color: Tema.yazi;
+            font-size: 15px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            x: 12px;
+            y: 56px;
+            width: parent.width - 24px;
+            height: 28px;
+            text: o.metin;
+            color: Tema.yazi-soluk;
+            font-size: 13px;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.tikla(i); }
+        }
+        // Kapat (×)
+        Rectangle {
+            x: parent.width - 24px;
+            y: 6px;
+            width: 18px;
+            height: 18px;
+            Text { text: "×"; color: Tema.yazi-soluk; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.kapat(i); } }
+        }
+    }
+}

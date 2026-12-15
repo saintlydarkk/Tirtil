@@ -394,6 +394,11 @@ impl Aktarimlar {
         match olay {
             Olay::AktarimTeklifi { aktarim, kimden, dosyalar } => {
                 let ad = (self.ad_bul)(kimden).unwrap_or_else(|| kimden.fmt_short().to_string());
+                crate::bildirim::goster(
+                    crate::bildirim::Tur::DosyaTeklifi,
+                    &ad,
+                    &format!("{} öğe göndermek istiyor — kabul etmek için Tırtıl'a dön", dosyalar.len()),
+                );
                 self.teklifler.push_back(Teklif {
                     net: *aktarim,
                     kimden: ad,
@@ -459,6 +464,9 @@ impl Aktarimlar {
                 // Yanıt bekleyen teklif zaman aşımına uğradıysa pencereden kaldır.
                 self.teklifler.retain(|t| t.net != *aktarim);
                 if let Some(a) = self.bul(*aktarim) {
+                    if a.yon == Yon::Gelen && matches!(sonuc, AktarimSonucu::Tamam) {
+                        crate::bildirim::goster(crate::bildirim::Tur::AktarimBitti, &a.karsi_ad, "Dosyalar geldi");
+                    }
                     a.durum = Durum::Bitti(sonuc.clone());
                     a.bitis = Some(Instant::now());
                     a.ornekler.clear();
