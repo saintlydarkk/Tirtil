@@ -122,8 +122,10 @@ impl Default for Menu {
 }
 
 /// Dinlenme duruşu: küp hafif açılı dursun ki 3D olduğu hissedilsin.
-pub const DINLENME_RX: f32 = 0.16;
-pub const DINLENME_RY: f32 = -0.26;
+pub const DINLENME_RX: f32 = 0.10;
+pub const DINLENME_RY: f32 = -0.12;
+/// Ana menüde küpün boyutu (ekranın ortasında, çevresinde bol boşluk).
+pub const ANA_OLCEK: f32 = 0.80;
 /// Kenara eğilme miktarı.
 const EGIM: f32 = 0.40;
 
@@ -148,7 +150,9 @@ impl Menu {
                 yon_tusu => {
                     let yon = yon_tusu.yon().expect("yön tuşu");
                     if egik == Some(yon) {
-                        Sonuc::Gecersiz
+                        // Aynı yöne ikinci kez basmak o menüye girer (Onay gibi).
+                        self.ekran = Ekran::Onizleme { yon, secim: 0 };
+                        Sonuc::Ileri
                     } else {
                         self.ekran = Ekran::Ana { egik: Some(yon) };
                         Sonuc::Hareket
@@ -189,12 +193,12 @@ impl Menu {
         match self.ekran {
             Ekran::Ana { egik } => {
                 let (dx, dy) = egik.map(egim_acisi).unwrap_or((0.0, 0.0));
-                Hedef { rx: DINLENME_RX + dx * EGIM, ry: DINLENME_RY + dy * EGIM, olcek: 1.0, saydamlik: 1.0 }
+                Hedef { rx: DINLENME_RX + dx * EGIM, ry: DINLENME_RY + dy * EGIM, olcek: ANA_OLCEK, saydamlik: 1.0 }
             }
             Ekran::Onizleme { yon, .. } => {
                 let (dx, dy) = egim_acisi(yon);
                 // Önizleme yüzü öne gelir; küçük bir açı 3D hissini korur.
-                Hedef { rx: dx * FRAC_PI_2 + 0.06, ry: dy * FRAC_PI_2 - 0.08, olcek: 1.12, saydamlik: 1.0 }
+                Hedef { rx: dx * FRAC_PI_2 + 0.06, ry: dy * FRAC_PI_2 - 0.08, olcek: 0.92, saydamlik: 1.0 }
             }
             Ekran::Bolum { yon, .. } => {
                 let (dx, dy) = egim_acisi(yon);
@@ -240,7 +244,6 @@ mod testler {
         assert_eq!(m.tus(Tus::Onay), Sonuc::Gecersiz); // eğik değilken onay bir şey yapmaz
         assert_eq!(m.tus(Tus::Sag), Sonuc::Hareket);
         assert_eq!(m.ekran, Ekran::Ana { egik: Some(Yon::Sag) });
-        assert_eq!(m.tus(Tus::Sag), Sonuc::Gecersiz); // aynı yöne ikinci basış
         assert_eq!(m.tus(Tus::Onay), Sonuc::Ileri);
         assert_eq!(m.ekran, Ekran::Onizleme { yon: Yon::Sag, secim: 0 });
         assert_eq!(m.tus(Tus::Asagi), Sonuc::Hareket);
@@ -252,6 +255,16 @@ mod testler {
         assert_eq!(m.ekran, Ekran::Ana { egik: Some(Yon::Sag) });
         assert_eq!(m.tus(Tus::Geri), Sonuc::Geri);
         assert_eq!(m.ekran, Ekran::Ana { egik: None });
+    }
+
+    #[test]
+    fn ayni_yone_ikinci_basis_menuye_girer() {
+        for (tus, yon) in [(Tus::Sag, Yon::Sag), (Tus::Sol, Yon::Sol), (Tus::Yukari, Yon::Ust), (Tus::Asagi, Yon::Alt)] {
+            let mut m = Menu::default();
+            assert_eq!(m.tus(tus), Sonuc::Hareket);
+            assert_eq!(m.tus(tus), Sonuc::Ileri);
+            assert_eq!(m.ekran, Ekran::Onizleme { yon, secim: 0 });
+        }
     }
 
     #[test]

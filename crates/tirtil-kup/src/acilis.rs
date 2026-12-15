@@ -166,6 +166,8 @@ fn kucuk_kup(i: usize, t: f32) -> KupDurumu {
         zaman: t,
         renk,
         zemin: Some(ZEMIN - 0.02),
+        etiketler: 0.0,
+        vurgulu: None,
     }
 }
 

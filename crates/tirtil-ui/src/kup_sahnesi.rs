@@ -27,6 +27,8 @@ pub struct KupSahnesi {
     gpu: Option<(wgpu::Device, wgpu::Queue)>,
     son: Instant,
     zaman: f32,
+    /// Ana menüdeki hafif süzülme salınımının o anki gücü (0..1, yumuşak geçişli).
+    salinim: f32,
     son_boyut: (u32, u32),
     etiketler: Rc<VecModel<Etiket>>,
     zamanlayici: slint::Timer,
@@ -39,6 +41,11 @@ pub struct KupSahnesi {
     acilis: Option<Instant>,
     /// Açılış müziği (çalıyorsa). Atlanınca kısılarak susar, sonra bırakılır.
     muzik: Option<Calici>,
+    /// Menü ses efektleri (dönüş, giriş, çıkış). Ses aygıtı yoksa ya da ses kapalıysa yok.
+    efekt: Option<tirtil_ses::EfektCalici>,
+    /// Fareyle sürükleme: basılan nokta ve sürükleme oldu mu.
+    fare_bas: Option<(f32, f32)>,
+    suruklendi: bool,
     muzik_bitis: Option<Instant>,
     /// Açılış istendi ama çizim cihazı henüz hazır değil: ilk karede başlar.
     bekleyen_acilis: Option<AcilisAyari>,
@@ -86,6 +93,7 @@ impl KupSahnesi {
             gpu: None,
             son: Instant::now(),
             zaman: 0.0,
+            salinim: 0.0,
             son_boyut: (0, 0),
             etiketler,
             zamanlayici: slint::Timer::default(),
@@ -93,6 +101,13 @@ impl KupSahnesi {
             dogrudan,
             acilis: None,
             muzik: None,
+            fare_bas: None,
+            suruklendi: false,
+            efekt: if acilis_ayari.ses_duzeyi > 0.0 {
+                tirtil_ses::EfektCalici::yeni(acilis_ayari.ses_duzeyi * 0.8)
+            } else {
+                None
+            },
             muzik_bitis: None,
             bekleyen_acilis: None,
         }));
@@ -110,7 +125,7 @@ impl KupSahnesi {
             match bagimsiz_cihaz() {
                 Some((cihaz, kuyruk)) => {
                     let mut s = sahne.borrow_mut();
-                    s.cizici = Some(KupCizici::yeni(&cihaz));
+                    s.cizici = Some(menu_cizicisi(&cihaz, &kuyruk));
                     s.gpu = Some((cihaz, kuyruk));
                 }
                 None => kayit!("Uyarı: küp çizilemiyor; hiçbir çizim cihazı bulunamadı."),
@@ -136,7 +151,7 @@ impl KupSahnesi {
                         (durum, api)
                     {
                         let mut s = sahne.borrow_mut();
-                        s.cizici = Some(KupCizici::yeni(device));
+                        s.cizici = Some(menu_cizicisi(device, queue));
                         s.gpu = Some((device.clone(), queue.clone()));
                         let zayif = zayif.clone();
                         let sahne2 = sahne.clone();
@@ -199,6 +214,13 @@ impl KupSahnesi {
     }
 }
 
+/// Küp çiziciyi kurar ve menü adlarını ön yüzün kenarlarına yazar.
+fn menu_cizicisi(cihaz: &tirtil_kup::wgpu::Device, kuyruk: &tirtil_kup::wgpu::Queue) -> KupCizici {
+    let mut c = KupCizici::yeni(cihaz, kuyruk);
+    c.etiketleri_ayarla(cihaz, kuyruk, Yon::HEPSI.map(|y| YUZLER[y.sira()].ad));
+    c
+}
+
 /// Animasyonu başlat (zaten çalışıyorsa hızlı moda al).
 pub fn canlandir(p: &AnaPencere, sahne: &Paylasimli) {
     let s = sahne.borrow();
@@ -238,7 +260,11 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
             }
         }
     }
-    let hareketli = !s.durdu() || s.acilista();
+    // Ana menüde küp, havada süzülüyormuş gibi çok hafif salınır (her zaman canlı).
+    let ana_menude = matches!(s.menu.ekran, Ekran::Ana { .. }) && !s.acilista();
+    let hedef_salinim = if ana_menude { 1.0 } else { 0.0 };
+    s.salinim += (hedef_salinim - s.salinim) * (dt * 3.0).min(1.0);
+    let hareketli = !s.durdu() || s.acilista() || s.salinim > 0.001;
 
     // Atlanan müzik kısıldıysa bırak.
     if s.muzik_bitis.is_some_and(|b| simdi >= b) {
@@ -264,14 +290,18 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
         }
     }
 
+    let (t, k) = (s.zaman, s.salinim);
     let durum = KupDurumu {
-        rx: s.rx.deger,
-        ry: s.ry.deger,
+        rx: s.rx.deger + k * 0.035 * (t * 0.8).sin(),
+        ry: s.ry.deger + k * 0.05 * (t * 0.55 + 1.0).sin(),
+        rz: k * (-0.06 + 0.02 * (t * 0.45).sin()),
         olcek: s.olcek.deger,
         saydamlik: s.saydam.deger.clamp(0.0, 1.0),
         zaman: s.zaman,
         renk: [s.renk[0].deger, s.renk[1].deger, s.renk[2].deger],
         parlama: if s.menu.vurgulu().is_some() { 0.6 } else { 0.0 },
+        etiketler: if matches!(s.menu.ekran, Ekran::Ana { .. }) { 1.0 } else { 0.0 },
+        vurgulu: s.menu.vurgulu().map(|y| y.sira() as u8),
         ..Default::default()
     };
 
@@ -287,7 +317,12 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
                 s.acilisi_bitir(p);
                 vec![durum]
             } else {
-                k.kupler
+                // Büyük küp doğarken kenar yazıları menüyle birlikte belirsin.
+                let mut kupler = k.kupler;
+                if let Some(son) = kupler.last_mut() {
+                    son.etiketler = k.menu;
+                }
+                kupler
             }
         }
         None => vec![durum],
@@ -321,7 +356,9 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     let vurgulu = s.menu.vurgulu();
     for (i, yon) in Yon::HEPSI.into_iter().enumerate() {
         let k = konumlar[i];
-        let gorunur = if ana_ekranda { k.gorunurluk.powf(3.0) * menu_gorunur } else { 0.0 };
+        // Yazılar artık küpün yüzeyine 3D olarak çiziliyor; düz katman yalnızca konum bilgisi taşır.
+        let _ = (ana_ekranda, menu_gorunur);
+        let gorunur = 0.0;
         s.etiketler.set_row_data(
             i,
             Etiket {
@@ -362,8 +399,122 @@ pub fn tusa_bas(p: &AnaPencere, sahne: &Paylasimli, t: Tus) -> Sonuc {
         return Sonuc::Gecersiz;
     }
     let sonuc = sahne.borrow_mut().tus(t);
+    ses_cal(sahne, sonuc);
     ekrani_uygula(p, sahne);
     sonuc
+}
+
+/// Fareyle küp yönetimi. `tur`: 0 basıldı, 1 sürükleniyor, 2 bırakıldı.
+/// Sürükleme: imleç bir yöne ~45 px gidince küp o yöne eğilir; aynı yöne devam etmek
+/// (ya da aynı yöne yeniden sürüklemek) o menüye girer. Tıklama: kenar yazısına
+/// tıklanırsa küp oraya eğilir ve kısa bir an sonra o menü açılır.
+pub fn fare(p: &AnaPencere, sahne: &Paylasimli, tur: i32, x: f32, y: f32) {
+    if sahne.borrow().acilista() {
+        if tur == 2 {
+            atla(p, sahne);
+        }
+        return;
+    }
+    match tur {
+        0 => {
+            let mut s = sahne.borrow_mut();
+            s.fare_bas = Some((x, y));
+            s.suruklendi = false;
+        }
+        1 => {
+            let Some((bx, by)) = sahne.borrow().fare_bas else { return };
+            let (dx, dy) = (x - bx, y - by);
+            if dx.hypot(dy) < 45.0 {
+                return;
+            }
+            let t = if dx.abs() > dy.abs() {
+                if dx > 0.0 { Tus::Sag } else { Tus::Sol }
+            } else if dy > 0.0 {
+                Tus::Asagi
+            } else {
+                Tus::Yukari
+            };
+            {
+                let mut s = sahne.borrow_mut();
+                // Bir sonraki adım bu noktadan ölçülsün (aynı yöne devam = gir).
+                s.fare_bas = Some((x, y));
+                s.suruklendi = true;
+            }
+            tusa_bas(p, sahne, t);
+        }
+        _ => {
+            let (bas, suruklendi) = {
+                let mut s = sahne.borrow_mut();
+                (s.fare_bas.take(), s.suruklendi)
+            };
+            if suruklendi || bas.is_none() {
+                return;
+            }
+            // Tıklama: en yakın kenar yazısı (yüz izleyiciye dönükken).
+            let yakin = {
+                let s = sahne.borrow();
+                let mut en_iyi: Option<(Yon, f32)> = None;
+                for (i, yon) in Yon::HEPSI.into_iter().enumerate() {
+                    if let Some(e) = s.etiketler.row_data(i) {
+                        let d = (e.x - x).hypot(e.y - y);
+                        if d < 120.0 && en_iyi.is_none_or(|(_, m)| d < m) {
+                            en_iyi = Some((yon, d));
+                        }
+                    }
+                }
+                en_iyi.map(|(y, _)| y)
+            };
+            match yakin {
+                Some(yon) => {
+                    let egik = matches!(sahne.borrow().menu.ekran, Ekran::Ana { egik: Some(e) } if e == yon);
+                    if egik {
+                        tusa_bas(p, sahne, Tus::Onay);
+                    } else {
+                        tusa_bas(p, sahne, yon_tusu(yon));
+                        // Küp oraya dönsün, sonra menü açılsın.
+                        let zayif = p.as_weak();
+                        let sahne2 = sahne.clone();
+                        slint::Timer::single_shot(Duration::from_millis(260), move || {
+                            if let Some(p) = zayif.upgrade() {
+                                let hala = matches!(sahne2.borrow().menu.ekran, Ekran::Ana { egik: Some(e) } if e == yon);
+                                if hala {
+                                    tusa_bas(&p, &sahne2, Tus::Onay);
+                                }
+                            }
+                        });
+                    }
+                }
+                None => {
+                    // Küpün ortasına tıklama: eğikse o menüye gir.
+                    if matches!(sahne.borrow().menu.ekran, Ekran::Ana { egik: Some(_) }) {
+                        tusa_bas(p, sahne, Tus::Onay);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn yon_tusu(y: Yon) -> Tus {
+    match y {
+        Yon::Ust => Tus::Yukari,
+        Yon::Sag => Tus::Sag,
+        Yon::Alt => Tus::Asagi,
+        Yon::Sol => Tus::Sol,
+    }
+}
+
+/// Menü sonucuna uygun efekti çalar.
+pub fn ses_cal(sahne: &Paylasimli, sonuc: Sonuc) {
+    use tirtil_ses::Efekt;
+    if let Some(e) = &sahne.borrow().efekt {
+        e.cal(match sonuc {
+            Sonuc::Hareket => Efekt::Hareket,
+            Sonuc::Ileri => Efekt::Ileri,
+            Sonuc::Geri => Efekt::Geri,
+            Sonuc::Gecersiz => Efekt::Gecersiz,
+        });
+    }
 }
 
 /// Menüyü doğrudan bir bölüme götürür (ör. kişiden "Mesaj gönder" → Sohbetler).

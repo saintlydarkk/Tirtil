@@ -26,18 +26,22 @@ export struct Etiket {
 }
 
 component Izgara inherits Rectangle {
-    background: Tema.zemin;
+    in property <float> gorunurluk: 1;
+    background: #000;
+    Rectangle { background: Tema.zemin; opacity: root.gorunurluk; }
     for i in 64 : Rectangle {
         x: i * 40px;
         width: 1px;
         height: parent.height;
         background: Tema.izgara;
+        opacity: root.gorunurluk;
     }
     for i in 40 : Rectangle {
         y: i * 40px;
         height: 1px;
         width: parent.width;
         background: Tema.izgara;
+        opacity: root.gorunurluk;
     }
 }
 
@@ -48,7 +52,6 @@ component KenarYazisi inherits Rectangle {
     width: 260px;
     height: 36px;
     opacity: e.gorunur;
-    transform-rotation: e.aci;
     // Hafif gölge: aynı yazının koyu kopyası
     Text {
         x: 2px;
@@ -57,6 +60,7 @@ component KenarYazisi inherits Rectangle {
         height: parent.height;
         text: e.metin;
         color: #0008;
+        transform-rotation: e.aci;
         font-size: 22px;
         font-weight: 700;
         horizontal-alignment: center;
@@ -66,7 +70,8 @@ component KenarYazisi inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: e.metin;
-        color: e.vurgulu ? Tema.vurgu : Tema.yazi;
+        color: e.vurgulu ? Tema.vurgu : #F4F6FA;
+        transform-rotation: e.aci;
         font-size: 22px;
         font-weight: 700;
         horizontal-alignment: center;
@@ -114,6 +119,8 @@ export component AnaPencere inherits Window {
     in property <string> sohbet;
 
     callback tus(string);
+    // Fareyle küp: tur 0 basıldı, 1 sürükleniyor, 2 bırakıldı (x, y mantıksal piksel)
+    callback fare(int, float, float);
     callback gonder(string);
 
     public function menu-odak() {
@@ -135,7 +142,7 @@ export component AnaPencere inherits Window {
             accept
         }
 
-        Izgara { }
+        Izgara { gorunurluk: max(root.bolum-gorunur, root.onizleme-gorunur); }
 
         Image {
             width: parent.width;
@@ -145,6 +152,23 @@ export component AnaPencere inherits Window {
         }
 
         for e in root.etiketler : KenarYazisi { e: e; }
+
+        // Ana menüde küpü fareyle yönet: basılı tutup sürükle (eğ), yazıya tıkla (git).
+        if root.ekran == 0 && !root.acilis-acik : TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(olay) => {
+                if olay.kind == PointerEventKind.down && olay.button == PointerEventButton.left {
+                    root.fare(0, self.mouse-x / 1px, self.mouse-y / 1px);
+                } else if olay.kind == PointerEventKind.up && olay.button == PointerEventButton.left {
+                    root.fare(2, self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.fare(1, self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+            }
+        }
 
         // Açılış başlığı: nokta vuruşlu (LED) "TIRTIL", cam küpün içinde belirir
         if root.acilis-baslik > 0.01 : Rectangle {

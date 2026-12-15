@@ -12,7 +12,7 @@ fn main() {
     std::fs::create_dir_all(&klasor).expect("klasör açılamadı");
     let (en, boy) = (960u32, 540u32);
     let (cihaz, kuyruk) = bagimsiz_cihaz().expect("çizim cihazı yok");
-    let mut cizici = KupCizici::yeni(&cihaz);
+    let mut cizici = KupCizici::yeni(&cihaz, &kuyruk);
     // Menünün dinlenme duruşu (tirtil-ui/kup_menu ile aynı).
     let son = KupDurumu { rx: 0.16, ry: -0.26, ..Default::default() };
     let toplam = (acilis::SURE * hiz).ceil() as u32 + 1;

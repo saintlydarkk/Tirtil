@@ -23,7 +23,7 @@ fn main() {
     let (cihaz, kuyruk) =
         pollster::block_on(adaptor.request_device(&wgpu::DeviceDescriptor::default())).expect("cihaz açılamadı");
 
-    let mut cizici = KupCizici::yeni(&cihaz);
+    let mut cizici = KupCizici::yeni(&cihaz, &kuyruk);
     let durum = KupDurumu { rx: rx.to_radians(), ry: ry.to_radians(), zaman: 1.5, ..Default::default() };
     let doku = cizici.ciz(&cihaz, &kuyruk, en, boy, &durum);
 
@@ -50,7 +50,7 @@ fn main() {
     let veri = tampon.slice(..).get_mapped_range().expect("tampon okunamadı");
 
     // Önizleme için koyu zemin üzerine bindir (premultiplied alfa).
-    let zemin = [14u8, 11, 42];
+    let zemin = [0u8, 0, 0];
     let mut piksel = Vec::with_capacity((en * boy * 3) as usize);
     for y in 0..boy {
         for x in 0..en {

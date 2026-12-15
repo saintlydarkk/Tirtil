@@ -294,8 +294,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Klavye → küp menü
     {
         let zayif = pencere.as_weak();
+        let sahne_fare = sahne.clone();
         let sahne = sahne.clone();
         pencere.on_tus(move |metin| tus_isle(&zayif, &sahne, &metin));
+        {
+            let zayif = pencere.as_weak();
+            let sahne = sahne_fare;
+            pencere.on_fare(move |tur, x, y| {
+                if let Some(p) = zayif.upgrade() {
+                    kup_sahnesi::fare(&p, &sahne, tur, x, y);
+                }
+            });
+        }
     }
 
     // Arayüz → ağ: mesaj gönder.

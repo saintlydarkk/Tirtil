@@ -10,6 +10,7 @@ wgpu = "30"
 glam = { version = "0.34", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "1"
+ab_glyph = "0.2"
 
 [dev-dependencies]
 png = "0.18"
