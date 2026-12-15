@@ -626,6 +626,21 @@ impl AyarEkrani {
         v.set_detay_baslik(b.into());
         v.set_detay_yazi(y.into());
         v.set_detay_es_aralikli(es);
+        // Seçili ayarın değeri büyük noktalı yazıyla.
+        match self.satirlar.get(self.secim) {
+            Some(Satir::Ayar(a)) => {
+                let (d, oklu) = self.deger(*a);
+                let (n, g) = crate::nokta_yazi::noktalar(&d);
+                v.set_deger_noktalari(ModelRc::new(VecModel::from(n)));
+                v.set_deger_genislik(g);
+                v.set_deger_oklu(oklu);
+            }
+            _ => {
+                v.set_deger_noktalari(ModelRc::default());
+                v.set_deger_genislik(0.0);
+                v.set_deger_oklu(false);
+            }
+        }
         match &self.katman {
             Katman::Yok => v.set_katman(0),
             Katman::Metin => {

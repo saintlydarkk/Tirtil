@@ -1,7 +1,7 @@
 // Ayarlar ve Geliştirici bölümleri (aynı çizim). Durum Rust tarafında (ayar_ekrani.rs).
 // Her satır: ad ve değer (◀ ▶ ile değişir) ya da bir eylem.
 
-import { Tema, Panel, TusSimgesi } from "tema.slint";
+import { Tema, Panel, TusSimgesi, LedNokta, NoktaYazi } from "tema.slint";
 
 export struct AyarSatiri {
     // 0 başlık, 1 değer, 2 eylem, 4 bilgi
@@ -24,6 +24,10 @@ export global AyarVeri {
     in-out property <string> katman-yazi;
     in-out property <string> metin;
     in-out property <int> secenek;
+    // Seçili ayarın değeri, büyük noktalı yazıyla
+    in-out property <[LedNokta]> deger-noktalari;
+    in-out property <float> deger-genislik;
+    in-out property <bool> deger-oklu;
     callback satir-tikla(int);
     callback ok-tikla(int, int);
     callback secenek-tikla(int);
@@ -55,7 +59,15 @@ export component AyarlarBolumu inherits Rectangle {
                         height: s.tur == 0 ? 32px : 38px;
                         border-radius: 8px;
                         property <bool> secili: i == AyarVeri.secim && AyarVeri.katman == 0;
-                        background: self.secili ? Tema.cizgi : transparent;
+                        // Seçili satır kutuyla değil, soldan sönen bir parıltıyla belli olur.
+                        background: self.secili ? @linear-gradient(90deg, #B5E84C2E 0%, #B5E84C0A 65%, #B5E84C00 100%) : transparent;
+                        if i == AyarVeri.secim && AyarVeri.katman == 0 : Rectangle {
+                            x: 2px;
+                            y: (38px - 6px) / 2;
+                            width: 6px;
+                            height: 6px;
+                            background: #B5E84C;
+                        }
                         HorizontalLayout {
                             padding-left: s.tur == 0 ? 4px : 12px;
                             padding-right: 8px;
@@ -117,6 +129,32 @@ export component AyarlarBolumu inherits Rectangle {
                     font-size: 20px;
                     font-weight: 700;
                     wrap: word-wrap;
+                }
+                // Değer, videodaki "◀ STEREO ▶" gibi büyük noktalı yazıyla
+                if AyarVeri.deger-genislik > 0 : HorizontalLayout {
+                    alignment: start;
+                    spacing: 14px;
+                    height: 60px;
+                    if AyarVeri.deger-oklu : Text {
+                        text: "◀";
+                        color: #B5E84C;
+                        font-size: 26px;
+                        vertical-alignment: center;
+                        TouchArea { clicked => { AyarVeri.ok-tikla(AyarVeri.secim, -1); } }
+                    }
+                    NoktaYazi {
+                        y: 4px;
+                        noktalar: AyarVeri.deger-noktalari;
+                        genislik: AyarVeri.deger-genislik;
+                        nokta: min(5px, 300px / max(AyarVeri.deger-genislik, 1));
+                    }
+                    if AyarVeri.deger-oklu : Text {
+                        text: "▶";
+                        color: #B5E84C;
+                        font-size: 26px;
+                        vertical-alignment: center;
+                        TouchArea { clicked => { AyarVeri.ok-tikla(AyarVeri.secim, 1); } }
+                    }
                 }
                 Flickable {
                     vertical-stretch: 1;

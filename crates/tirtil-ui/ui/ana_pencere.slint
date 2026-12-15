@@ -2,19 +2,15 @@
 // 3D küp Rust + wgpu ile bir dokuya çizilir ve burada `kup-dokusu` olarak gösterilir.
 // Kenar yazıları, önizleme yüzü ve bölümler Slint ile çizilir.
 
-import { Tema, TusSimgesi, Panel, Tuslar } from "tema.slint";
+import { Tema, TusSimgesi, Panel, Tuslar, LedNokta } from "tema.slint";
 import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 import { CihazlarBolumu, CihazVeri, CihazSatiri } from "cihazlar.slint";
 import { AktarimlarBolumu, TeklifPenceresi, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir } from "aktarimlar.slint";
 import { AgBolumu, AgVeri, AgSatiri, AgOlcum } from "ag.slint";
 import { AyarlarBolumu, AyarVeri, AyarSatiri } from "ayarlar.slint";
-export { Tema, Tuslar, ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum, AyarVeri, AyarSatiri }
+export { Tema, Tuslar, LedNokta, ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum, AyarVeri, AyarSatiri }
 
 /// LED başlığın bir noktası (nokta biriminde konum).
-export struct LedNokta {
-    x: float,
-    y: float,
-}
 
 export struct Etiket {
     x: length,

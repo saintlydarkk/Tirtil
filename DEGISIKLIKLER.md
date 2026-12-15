@@ -1,0 +1,56 @@
+# Tırtıl — Değişiklikler
+
+Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
+Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
+Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
+
+## 0.3.0-a7 — Ayarlarda büyük noktalı değer
+- Seçili ayarın değeri, GameCube seçenek ekranındaki "◀ STEREO ▶" gibi büyük noktalı (LED) yazıyla gösterilir; oklara fareyle tıklanabilir.
+- Seçili satır kutuyla değil, soldan sönen yeşil bir parıltı ve küçük bir kare taşla belli olur.
+- Noktalı yazı tipine `%` ve `+` eklendi.
+- Noktalı yazı artık her yerde kullanılabilen ortak bir parça (`NoktaYazi`).
+
+## 0.3.0-a6 — Ayarlar genişledi (yazı tipi, sesler)
+- Görünüm → Yazı tipi: Trebuchet MS, Segoe UI, Verdana, Tahoma, Arial, Georgia, Consolas, Comic Sans.
+- Açılış → Açılış müziği dosyası: Tırtıl müziği yerine kendi `.wav` dosyan (en fazla 30 sn).
+- Menü sesleri: aç/kapa, ses düzeyi, ses paketi (Cam / Yumuşak / Retro).
+- Küp dönüşü, menüye giriş, geri dönüş, geçersiz tuş için ayrı ayrı özel `.wav` sesi (◀ ile pakete dönülür).
+- Bütün bu ayarlar anında uygulanır; ayar dosyasına ve `ayarlar.ornek.toml`'a eklendi.
+
+## 0.3.0-a5 — Kare kare bölüm ekranları (ilk adım)
+- Bölümlerde mor paneller, kenarlıklar ve çerçeveler kaldırıldı; içerik siyah ızgaralı zeminde.
+- Bölüm başlıkları noktalı LED yazıyla; her bölümün kendi rengi (Sohbetler yeşil, Dosyalar turuncu, Ağ camgöbeği, Ayarlar sarı-yeşil).
+- Türkçe 5×7 noktalı yazı tipi (Ç Ğ İ Ö Ş Ü ve rakamlar dahil).
+
+## 0.3.0-a4 — Fare her yerde, küp ortalanır
+- Açılış, ekran kartının ekrana gerçekten bastığı karelerle başlar (ses var görüntü yok sorunu için).
+- Bir menüden çıkınca küp tam ortadaki duruşuna döner.
+- Küpün içindeki seçeneklere ("Dosya gönder", "Aktarım geçmişi"…) tıklanabilir.
+- Ekrandaki A / B simgelerine tıklamak o tuşa basmak demek (bölüm içi pencereler dahil).
+- Farenin yan tuşları her yerde: geri tuşu bir adım geri, ileri tuşu en son çıkılan yere yeniden girer.
+
+## 0.3.0-a3 — Açılış animasyonu düzeltmeleri
+- Açılış, kareler akıcı akınca başlar; beklerken ekran siyah kalır (menü küpü önceden görünmez).
+- İlk 0,7 sn'de kazara tıklama/tuş açılışı geçmez.
+- Takılmada (müzik kapalıyken) animasyon atlamaz, kaldığı yerden sürer.
+- "TIRTIL" yazısı sönünce menü yazıları belirir; açılış olayları günlüğe yazılır.
+
+## 0.3.0-a2 — Yeni küp
+- Küp baştan: tek parça, kapalı (kenar boşluğu yok); her yüzde pahlı kalın cam çerçeve ve gömük panel.
+- Işık matcap yöntemiyle (gcintro incelemesinden öğrenilen teknik, kendi ortam tasarımımızla).
+- Menü yazıları küpün yüzeyine basılı, küple birlikte döner; sol/sağ yazılar dikey.
+- Ana menü siyah zemin, küp tam ortada ve hafifçe süzülür.
+- Özgün menü sesleri (dönüş, giriş, geri, geçersiz).
+- Fareyle sürükle (eğ / gir) ve yazıya tıkla (git).
+- Aynı yöne ikinci kez basmak o menüye girer.
+- Yazı tipi: Inter Bold (SIL Open Font License, `crates/tirtil-kup/yazi/`).
+
+## 0.3.0-a1 — Başlangıç
+- Eski tasarım `tasarim-v0.2` dalına alındı; yeni çalışma `kup-yeni` dalında.
+
+## Sıradakiler
+- Gamepad (Xbox, PlayStation, Switch Pro; otomatik tanıma ve tuş simgeleri, ayarlar).
+- Kare kare tasarımın devamı: listelerde kare taşlar, bölüme girerken küpün dağılıp ekranı kurması.
+- Minyatür teması (GameCube + 3D Dot Game Heroes), tıklamada küplerin kabarıp zıplaması.
+- İp ve mini mod (nefes alan küçük küp, sağ tık menüsü).
+- Açılışın video olarak kaydedilip oynatılması seçeneği.

@@ -21,6 +21,29 @@ export global Tema {
 }
 
 // Alt çubuktaki renkli tuş simgesi: (A), (B) gibi.
+/// Noktalı (LED) yazının bir noktası (5×7 ızgarada; işaretler için y −2..8).
+export struct LedNokta {
+    x: float,
+    y: float,
+}
+
+/// Noktalı (LED) yazı: GameCube seçenek ekranlarındaki gibi kare noktalardan.
+export component NoktaYazi inherits Rectangle {
+    in property <[LedNokta]> noktalar;
+    in property <float> genislik;
+    in property <length> nokta: 4px;
+    in property <color> renk: #B5E84C;
+    width: root.genislik * root.nokta;
+    height: 11 * root.nokta;
+    for n in root.noktalar : Rectangle {
+        x: n.x * root.nokta;
+        y: (n.y + 2) * root.nokta;
+        width: root.nokta * 0.8;
+        height: self.width;
+        background: root.renk;
+    }
+}
+
 /// Ekrandaki A/B tuş simgelerine fareyle tıklanınca o tuşa basılmış gibi olur.
 export global Tuslar {
     callback bas(string);
