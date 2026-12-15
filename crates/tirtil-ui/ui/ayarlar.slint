@@ -1,0 +1,224 @@
+// Ayarlar ve Geliştirici bölümleri (aynı çizim). Durum Rust tarafında (ayar_ekrani.rs).
+// Her satır: ad ve değer (◀ ▶ ile değişir) ya da bir eylem.
+
+import { Tema, Panel, TusSimgesi } from "tema.slint";
+
+export struct AyarSatiri {
+    // 0 başlık, 1 değer, 2 eylem, 4 bilgi
+    tur: int,
+    ad: string,
+    deger: string,
+    // Değer satırında ◀ ▶ gösterilsin mi (seçenekli değer)
+    oklu: bool,
+}
+
+export global AyarVeri {
+    in-out property <[AyarSatiri]> satirlar;
+    in-out property <int> secim;
+    in-out property <string> detay-baslik;
+    in-out property <string> detay-yazi;
+    in-out property <bool> detay-es-aralikli;
+    // 0 yok, 4 metin, 5 onay, 6 bilgi
+    in-out property <int> katman;
+    in-out property <string> katman-baslik;
+    in-out property <string> katman-yazi;
+    in-out property <string> metin;
+    in-out property <int> secenek;
+    callback satir-tikla(int);
+    callback ok-tikla(int, int);
+    callback secenek-tikla(int);
+    callback metin-bitti(string);
+}
+
+export component AyarlarBolumu inherits Rectangle {
+    public function metin-odak() {
+        girdi.focus();
+    }
+
+    HorizontalLayout {
+        padding: 24px;
+        padding-top: 70px;
+        padding-bottom: 56px;
+        spacing: 16px;
+
+        Panel {
+            width: 470px;
+            Flickable {
+                x: 10px;
+                y: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 20px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: start;
+                    for s[i] in AyarVeri.satirlar : Rectangle {
+                        height: s.tur == 0 ? 32px : 38px;
+                        border-radius: 8px;
+                        property <bool> secili: i == AyarVeri.secim && AyarVeri.katman == 0;
+                        background: self.secili ? Tema.cizgi : transparent;
+                        HorizontalLayout {
+                            padding-left: s.tur == 0 ? 4px : 12px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            Text {
+                                text: s.ad;
+                                color: s.tur == 0 || s.tur == 4 ? Tema.yazi-soluk : s.tur == 2 ? Tema.vurgu : Tema.yazi;
+                                font-size: s.tur == 0 ? 11px : 14px;
+                                font-weight: s.tur == 0 || s.tur == 2 ? 700 : 400;
+                                letter-spacing: s.tur == 0 ? 1.5px : 0px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            if s.tur == 1 && s.oklu : Text {
+                                text: "◀";
+                                color: secili ? Tema.vurgu : Tema.cizgi;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                TouchArea { clicked => { AyarVeri.ok-tikla(i, -1); } }
+                            }
+                            if s.tur == 1 : Text {
+                                text: s.deger;
+                                min-width: 110px;
+                                max-width: 220px;
+                                color: Tema.vurgu;
+                                font-size: 14px;
+                                font-weight: 700;
+                                font-family: "Consolas";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if s.tur == 1 && s.oklu : Text {
+                                text: "▶";
+                                color: secili ? Tema.vurgu : Tema.cizgi;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                TouchArea { clicked => { AyarVeri.ok-tikla(i, 1); } }
+                            }
+                        }
+                        TouchArea {
+                            width: parent.width - 150px;
+                            x: 0;
+                            clicked => { AyarVeri.satir-tikla(i); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Panel {
+            VerticalLayout {
+                padding: 22px;
+                spacing: 10px;
+                Text {
+                    text: AyarVeri.detay-baslik;
+                    color: Tema.yazi;
+                    font-size: 20px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    viewport-height: yazi.preferred-height;
+                    yazi := Text {
+                        width: parent.width;
+                        text: AyarVeri.detay-yazi;
+                        color: Tema.yazi-soluk;
+                        font-size: AyarVeri.detay-es-aralikli ? 12px : 13px;
+                        font-family: AyarVeri.detay-es-aralikli ? "Consolas" : "";
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        visible: AyarVeri.katman != 0;
+        background: #05031AD0;
+        TouchArea {
+            clicked => { if (AyarVeri.katman == 6) { AyarVeri.secenek-tikla(0); } }
+        }
+        Panel {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - 10px;
+            width: min(parent.width - 80px, 560px);
+            height: icerik.preferred-height;
+            icerik := VerticalLayout {
+                padding: 26px;
+                spacing: 14px;
+                Text {
+                    text: AyarVeri.katman-baslik;
+                    color: Tema.vurgu;
+                    font-size: 20px;
+                    font-weight: 700;
+                    letter-spacing: 2px;
+                    horizontal-alignment: center;
+                }
+                if AyarVeri.katman-yazi != "" : Text {
+                    text: AyarVeri.katman-yazi;
+                    color: Tema.yazi;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                Rectangle {
+                    visible: AyarVeri.katman == 4;
+                    height: AyarVeri.katman == 4 ? 44px : 0px;
+                    border-radius: 10px;
+                    background: Tema.panel-acik;
+                    border-width: 2px;
+                    border-color: Tema.vurgu;
+                    girdi := TextInput {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        text <=> AyarVeri.metin;
+                        color: Tema.yazi;
+                        font-size: 16px;
+                        vertical-alignment: center;
+                        accepted => { AyarVeri.metin-bitti(self.text); }
+                    }
+                }
+                if AyarVeri.katman == 5 : HorizontalLayout {
+                    spacing: 14px;
+                    alignment: center;
+                    for s[i] in ["Vazgeç", "Evet"] : Rectangle {
+                        width: 170px;
+                        height: 46px;
+                        border-radius: 10px;
+                        background: i == AyarVeri.secenek ? (i == 1 ? #C8374A55 : #F2C14E33) : #0000;
+                        border-width: 2px;
+                        border-color: i == AyarVeri.secenek ? (i == 1 ? Tema.b-tusu : Tema.vurgu) : Tema.cizgi;
+                        Text {
+                            text: s;
+                            color: i == AyarVeri.secenek ? Tema.yazi : Tema.yazi-soluk;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { AyarVeri.secenek-tikla(i); } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 2px; }
+                    Text {
+                        text: AyarVeri.katman == 4 ? "Enter  Kaydet   " : AyarVeri.katman == 6 ? "Tamam   " : "Onayla   ";
+                        color: Tema.yazi-soluk;
+                        vertical-alignment: center;
+                    }
+                    if AyarVeri.katman != 6 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 2px; }
+                    if AyarVeri.katman != 6 : Text {
+                        text: "Esc  Vazgeç";
+                        color: Tema.yazi-soluk;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

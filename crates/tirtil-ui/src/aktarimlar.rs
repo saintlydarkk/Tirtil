@@ -265,7 +265,7 @@ impl Aktarimlar {
             .and_then(|m| match toml::from_str::<GecmisDosyasi>(&m) {
                 Ok(g) => Some(g.kayitlar),
                 Err(e) => {
-                    eprintln!("Uyarı: aktarım geçmişi okunamadı: {e}");
+                    kayit!("Uyarı: aktarım geçmişi okunamadı: {e}");
                     None
                 }
             })
@@ -321,7 +321,7 @@ impl Aktarimlar {
         let metin = match toml::to_string_pretty(&dosya) {
             Ok(m) => format!("# Tırtıl — aktarım geçmişi. Program bu dosyayı kendisi yazar.\n\n{m}"),
             Err(e) => {
-                eprintln!("Uyarı: geçmiş yazılamadı: {e}");
+                kayit!("Uyarı: geçmiş yazılamadı: {e}");
                 return;
             }
         };
@@ -330,7 +330,7 @@ impl Aktarimlar {
         }
         let gecici = self.gecmis_yolu.with_extension("toml.gecici");
         if let Err(e) = std::fs::write(&gecici, metin).and_then(|_| std::fs::rename(&gecici, &self.gecmis_yolu)) {
-            eprintln!("Uyarı: geçmiş yazılamadı: {e}");
+            kayit!("Uyarı: geçmiş yazılamadı: {e}");
         }
     }
 
@@ -529,6 +529,13 @@ impl Aktarimlar {
         if let Some(p) = self.pencere.upgrade() {
             self.ciz(&p);
         }
+        self.zamanlayici_gerekirse_kur();
+    }
+
+    /// Aynı anda en fazla kaç giden aktarım olsun (Ayarlar'dan; hemen geçerli).
+    pub fn sinir_ayarla(&mut self, sinir: usize) {
+        self.sinir = sinir.max(1);
+        self.kuyrugu_yurut();
         self.zamanlayici_gerekirse_kur();
     }
 

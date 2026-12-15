@@ -9,7 +9,10 @@
 //! Arayüz ana iş parçacığında (Slint, wgpu ile çizim), ağ ise ayrı bir tokio çalışma ortamında döner.
 //! İkisi arasında köprü: `upgrade_in_event_loop` (ağ → arayüz) ve `rt.spawn` (arayüz → ağ).
 
+#[macro_use]
+mod kayit;
 mod ag;
+mod ayar_ekrani;
 mod aktarimlar;
 mod cihazlar;
 mod kup_menu;
@@ -38,6 +41,24 @@ fn veri_klasoru() -> PathBuf {
         return PathBuf::from(".");
     }
     dirs::data_dir().map(|d| d.join("Tirtil")).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Gelen dosyalar: ayardaki klasör, boşsa İndirilenler/Tırtıl.
+fn indirme_klasoru(ayarlar: &Ayarlar) -> PathBuf {
+    if ayarlar.aktarim.indirme_klasoru.trim().is_empty() {
+        dirs::download_dir().unwrap_or_else(|| veri_klasoru().join("Gelen")).join("Tırtıl")
+    } else {
+        PathBuf::from(ayarlar.aktarim.indirme_klasoru.trim())
+    }
+}
+
+/// Ayarlardaki kuyruk seçimine göre aynı anda en fazla kaç giden aktarım.
+fn aktarim_siniri(ayarlar: &Ayarlar) -> usize {
+    if ayarlar.aktarim.sirali_kuyruk {
+        1
+    } else {
+        ayarlar.aktarim.eszamanli_aktarim.max(1) as usize
+    }
 }
 
 fn anahtar_dosyasi() -> PathBuf {
@@ -85,6 +106,18 @@ fn agla<R>(f: impl FnOnce(&mut ag::Ag) -> R) -> Option<R> {
     ag::AG.with(|a| a.borrow().as_ref().map(|a| f(&mut a.borrow_mut())))
 }
 
+thread_local! {
+    static AYAR_EKRANI: RefCell<Option<ayar_ekrani::AyarEkrani>> = const { RefCell::new(None) };
+}
+
+fn ayarlarla<R>(f: impl FnOnce(&mut ayar_ekrani::AyarEkrani) -> R) -> Option<R> {
+    AYAR_EKRANI.with(|a| a.borrow_mut().as_mut().map(f))
+}
+
+fn ayar_bolumu(bolum: &str) -> bool {
+    bolum == "ayarlar" || bolum == "gelistirici"
+}
+
 fn ag_bolumu(bolum: &str) -> bool {
     bolum == "ag-paneli" || bolum == "ag-testi"
 }
@@ -103,13 +136,13 @@ fn aktarim_bolumu(bolum: &str) -> bool {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (ayarlar, uyari) = Ayarlar::yukle_veya_varsayilan(&veri_klasoru().join("ayarlar.toml"));
     if let Some(u) = uyari {
-        eprintln!("Uyarı: {u} — varsayılan ayarlarla devam ediliyor.");
+        kayit!("Uyarı: {u} — varsayılan ayarlarla devam ediliyor.");
     }
     let benim_adim = cihaz_adi(&ayarlar.genel.ad);
     let kendi_durum = Durum::ayardan(&ayarlar.genel.acilis_durumu);
     let rehber_yolu = veri_klasoru().join("kisiler.toml");
     let rehber = Rehber::yukle(&rehber_yolu).unwrap_or_else(|e| {
-        eprintln!("Uyarı: {e} — kişiler listesi boş başlatılıyor.");
+        kayit!("Uyarı: {e} — kişiler listesi boş başlatılıyor.");
         Rehber::default()
     });
 
@@ -124,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dogrudan = match wgpu_sec() {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("Uyarı: ekran kartıyla pencere açılamadı ({e}); uyumlu moda geçiliyor.");
+            kayit!("Uyarı: ekran kartıyla pencere açılamadı ({e}); uyumlu moda geçiliyor.");
             false
         }
     };
@@ -140,13 +173,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         olay_tx,
     ))?;
     anahtari_kaydet(dugum.gizli_anahtar());
-    // Gelen dosyalar: ayardaki klasör, yoksa İndirilenler/Tırtıl.
-    let indirme = if ayarlar.aktarim.indirme_klasoru.trim().is_empty() {
-        dirs::download_dir().unwrap_or_else(|| veri_klasoru().join("Gelen")).join("Tırtıl")
-    } else {
-        PathBuf::from(ayarlar.aktarim.indirme_klasoru.trim())
-    };
-    dugum.indirme_klasoru_ayarla(indirme);
+    dugum.indirme_klasoru_ayarla(indirme_klasoru(&ayarlar));
     dugum.yeniden_deneme_ayarla(ayarlar.aktarim.yeniden_deneme);
     for k in &rehber.kisiler {
         if let Ok(id) = k.id.parse::<EndpointId>() {
@@ -167,7 +194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let acilis_ayari = kup_sahnesi::AcilisAyari {
         animasyon: ayarlar.acilis.animasyon && !test_modu,
         muzik: ayarlar.acilis.muzik,
-        ses_duzeyi: ayarlar.acilis.ses_duzeyi,
+        ses_duzeyi: ayarlar.acilis.ses_duzeyi as f32,
     };
     let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan, acilis_ayari);
     {
@@ -193,7 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     CIHAZLAR.with(|c| *c.borrow_mut() = Some(denetci));
     cihazlar_baglan(&pencere, &sahne);
-    let sinir = if ayarlar.aktarim.sirali_kuyruk { 1 } else { ayarlar.aktarim.eszamanli_aktarim.max(1) as usize };
+    let sinir = aktarim_siniri(&ayarlar);
     let aktarim = aktarimlar::Aktarimlar::yeni(
         &pencere,
         dugum.clone(),
@@ -204,6 +231,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     AKTARIMLAR.with(|c| *c.borrow_mut() = Some(aktarim));
     aktarimlar_baglan(&pencere);
+    AYAR_EKRANI.with(|a| {
+        *a.borrow_mut() =
+            Some(ayar_ekrani::AyarEkrani::yeni(ayarlar.clone(), veri_klasoru().join("ayarlar.toml"), dugum.clone()))
+    });
+    {
+        let v = pencere.global::<AyarVeri>();
+        let z = pencere.as_weak();
+        v.on_satir_tikla(move |i| {
+            if let Some(p) = z.upgrade() {
+                ayarlarla(|a| a.satir_tikla(&p, i.max(0) as usize));
+            }
+        });
+        let z = pencere.as_weak();
+        v.on_ok_tikla(move |i, yon| {
+            if let Some(p) = z.upgrade() {
+                ayarlarla(|a| a.ok_tikla(&p, i.max(0) as usize, yon));
+            }
+        });
+        let z = pencere.as_weak();
+        v.on_secenek_tikla(move |i| {
+            if let Some(p) = z.upgrade() {
+                ayarlarla(|a| a.secenek_tikla(&p, i.max(0) as usize));
+            }
+        });
+        let z = pencere.as_weak();
+        v.on_metin_bitti(move |m| {
+            if let Some(p) = z.upgrade() {
+                ayarlarla(|a| a.metin_bitti(&p, &m));
+            }
+        });
+    }
     ag::Ag::kur(
         dugum.clone(),
         rt.handle().clone(),
@@ -353,6 +411,10 @@ fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, me
     if aktarimda && aktarimlarla(|a| a.tus(&p, metin)).unwrap_or(false) {
         return;
     }
+    let ayarda = p.get_ekran() == 2 && ayar_bolumu(&onceki_bolum) && !p.get_acilis_acik();
+    if ayarda && ayarlarla(|a| a.tus(&p, metin)).unwrap_or(false) {
+        return;
+    }
     let agda = p.get_ekran() == 2 && ag_bolumu(&onceki_bolum) && !p.get_acilis_acik();
     if agda {
         match agla(|a| a.tus(&p, metin)) {
@@ -384,6 +446,9 @@ fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, me
     let bolum = p.get_bolum();
     if p.get_ekran() == 2 && aktarim_bolumu(&bolum) && (!aktarimda || bolum != onceki_bolum) {
         aktarimlarla(|a| a.ac(&p, bolum == "aktarim-gecmisi"));
+    }
+    if p.get_ekran() == 2 && ayar_bolumu(&bolum) && (!ayarda || bolum != onceki_bolum) {
+        ayarlarla(|a| a.ac(&p, bolum == "gelistirici"));
     }
     if p.get_ekran() == 2 && ag_bolumu(&bolum) && (!agda || bolum != onceki_bolum) {
         agla(|a| a.ac(&p, bolum == "ag-testi", None));
@@ -484,9 +549,9 @@ fn olayi_isle(p: &AnaPencere, olay: Olay) {
             sohbete_ekle(p, &format!("{ad}: {}", mesaj.metin));
         }
         Olay::EslesmemisReddedildi { id } => {
-            eprintln!("Eşleşmemiş cihazdan gelen bağlantı reddedildi: {}", id.fmt_short());
+            kayit!("Eşleşmemiş cihazdan gelen bağlantı reddedildi: {}", id.fmt_short());
         }
-        Olay::Hata(e) => eprintln!("Ağ hatası: {e}"),
+        Olay::Hata(e) => kayit!("Ağ hatası: {e}"),
         _ => {}
     }
     cihazlarla(|c| c.olay(p, &olay));
@@ -523,7 +588,7 @@ fn anahtari_kaydet(anahtar: &SecretKey) {
     }
     {
         if let Err(e) = std::fs::write(&dosya, anahtar.to_bytes()) {
-            eprintln!("Uyarı: cihaz kimliği kaydedilemedi: {e}");
+            kayit!("Uyarı: cihaz kimliği kaydedilemedi: {e}");
             return;
         }
         // Mac/Linux: kimlik dosyasını sadece bu kullanıcı okuyabilsin.

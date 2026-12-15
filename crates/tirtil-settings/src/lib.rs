@@ -52,7 +52,7 @@ pub struct Acilis {
     /// Açılış müziği çalsın mı (animasyon kapalıysa çalmaz)
     pub muzik: bool,
     /// Müzik ses düzeyi (0.0 – 1.0)
-    pub ses_duzeyi: f32,
+    pub ses_duzeyi: f64,
 }
 
 impl Default for Acilis {
@@ -150,6 +150,47 @@ impl Ayarlar {
         toml::from_str(&metin).map_err(AyarHatasi::Bicim)
     }
 
+    /// Ayarları dosyaya yazar. Dosyadaki yorumlar, sıralama ve programın tanımadığı (elle eklenmiş)
+    /// satırlar korunur; yalnızca bilinen değerler güncellenir. Önce geçici dosyaya yazılıp taşınır.
+    pub fn kaydet(&self, yol: &Path) -> std::io::Result<()> {
+        let eski = std::fs::read_to_string(yol).unwrap_or_default();
+        // Dosya bozuksa üstüne yazma: kullanıcının elle yazdıkları kaybolmasın.
+        let mut belge: toml_edit::DocumentMut = eski.parse().map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("ayar dosyasında hata var, önce düzeltilmeli: {e}"))
+        })?;
+        let deger = toml::Value::try_from(self).map_err(std::io::Error::other)?;
+        if let toml::Value::Table(bolumler) = deger {
+            for (bolum, icerik) in bolumler {
+                let toml::Value::Table(alanlar) = icerik else { continue };
+                if !belge.contains_table(&bolum) {
+                    belge[&bolum] = toml_edit::table();
+                }
+                for (anahtar, v) in alanlar {
+                    let yeni: toml_edit::Value = match v.to_string().parse() {
+                        Ok(y) => y,
+                        Err(_) => continue,
+                    };
+                    let tablo = &mut belge[&bolum];
+                    match tablo.get_mut(&anahtar).and_then(|i| i.as_value_mut()) {
+                        // Satırın sonundaki yorum korunur.
+                        Some(eski) => {
+                            let suslu = eski.decor().clone();
+                            *eski = yeni;
+                            *eski.decor_mut() = suslu;
+                        }
+                        None => tablo[&anahtar] = toml_edit::value(yeni),
+                    }
+                }
+            }
+        }
+        if let Some(k) = yol.parent() {
+            std::fs::create_dir_all(k)?;
+        }
+        let gecici = yol.with_extension("toml.gecici");
+        std::fs::write(&gecici, belge.to_string())?;
+        std::fs::rename(&gecici, yol)
+    }
+
     /// Hata olursa uyarıyı döndürür ama varsayılanlarla devam eder — uygulama çökmez.
     pub fn yukle_veya_varsayilan(yol: &Path) -> (Self, Option<String>) {
         match Self::yukle(yol) {
@@ -169,6 +210,33 @@ mod testler {
         assert_eq!(a.genel.ad, "Faruk");
         assert_eq!(a.genel.tema, "win98");
         assert!(a.aktarim.sirali_kuyruk);
+    }
+
+    #[test]
+    fn kaydet_yorumlari_ve_bilinmeyenleri_korur() {
+        let k = tempfile::tempdir().unwrap();
+        let yol = k.path().join("ayarlar.toml");
+        std::fs::write(&yol, "# baş yorumu\n[genel]\n# adın\nad = \"Faruk\" # sonda yorum\nbenim_ayarim = 5\n").unwrap();
+        let mut a = Ayarlar::yukle(&yol).unwrap();
+        a.genel.ad = "Ahmet".into();
+        a.acilis.muzik = false;
+        a.kaydet(&yol).unwrap();
+        let m = std::fs::read_to_string(&yol).unwrap();
+        assert!(m.contains("# baş yorumu") && m.contains("# adın") && m.contains("# sonda yorum"), "{m}");
+        assert!(m.contains("benim_ayarim = 5"), "{m}");
+        let b = Ayarlar::yukle(&yol).unwrap();
+        assert_eq!(b.genel.ad, "Ahmet");
+        assert!(!b.acilis.muzik);
+        assert!(!yol.with_extension("toml.gecici").exists());
+    }
+
+    #[test]
+    fn bozuk_dosyanin_ustune_yazilmaz() {
+        let k = tempfile::tempdir().unwrap();
+        let yol = k.path().join("ayarlar.toml");
+        std::fs::write(&yol, "[genel\nad = ").unwrap();
+        assert!(Ayarlar::default().kaydet(&yol).is_err());
+        assert_eq!(std::fs::read_to_string(&yol).unwrap(), "[genel\nad = ");
     }
 
     #[test]

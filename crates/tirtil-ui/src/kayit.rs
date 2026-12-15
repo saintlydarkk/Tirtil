@@ -1,0 +1,45 @@
+//! Program içi kayıt defteri: uyarılar ve hatalar hem konsola hem buraya yazılır,
+//! Geliştirici ekranında son 300 satır görünür ve dosyaya kaydedilebilir.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+const SINIR: usize = 300;
+
+static KAYITLAR: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+/// Bir satır yazar (herhangi bir iş parçacığından).
+pub fn yaz(metin: String) {
+    eprintln!("{metin}");
+    let saat = {
+        let sn = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        // Yerel saat dilimi bilinmeden UTC gösterilir.
+        format!("{:02}:{:02}:{:02} UTC", (sn / 3600) % 24, (sn / 60) % 60, sn % 60)
+    };
+    if let Ok(mut k) = KAYITLAR.lock() {
+        k.push_back(format!("[{saat}] {metin}"));
+        while k.len() > SINIR {
+            k.pop_front();
+        }
+    }
+}
+
+/// Bütün kayıtlar (eskiden yeniye).
+pub fn hepsi() -> Vec<String> {
+    KAYITLAR.lock().map(|k| k.iter().cloned().collect()).unwrap_or_default()
+}
+
+pub fn temizle() {
+    if let Ok(mut k) = KAYITLAR.lock() {
+        k.clear();
+    }
+}
+
+/// `kayit!("biçim {}", x)`: konsola ve kayıt defterine yazar.
+#[macro_export]
+macro_rules! kayit {
+    ($($t:tt)*) => { $crate::kayit::yaz(format!($($t)*)) };
+}

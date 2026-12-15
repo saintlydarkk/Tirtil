@@ -7,7 +7,8 @@ import { SohbetBolumu, ListeOgesi } from "sohbet.slint";
 import { CihazlarBolumu, CihazVeri, CihazSatiri } from "cihazlar.slint";
 import { AktarimlarBolumu, TeklifPenceresi, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir } from "aktarimlar.slint";
 import { AgBolumu, AgVeri, AgSatiri, AgOlcum } from "ag.slint";
-export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum }
+import { AyarlarBolumu, AyarVeri, AyarSatiri } from "ayarlar.slint";
+export { ListeOgesi, CihazVeri, CihazSatiri, AktarimVeri, TeklifVeri, AktarimSatiri, DosyaSatiri, YeniSatir, AgVeri, AgSatiri, AgOlcum, AyarVeri, AyarSatiri }
 
 /// LED başlığın bir noktası (nokta biriminde konum).
 export struct LedNokta {
@@ -124,6 +125,9 @@ export component AnaPencere inherits Window {
     public function takma-ad-odak() {
         cihazlar-bolumu.takma-ad-odak();
     }
+    public function ayar-metin-odak() {
+        ayarlar-bolumu.metin-odak();
+    }
 
     ana-odak := FocusScope {
         key-pressed(olay) => {
@@ -233,6 +237,9 @@ export component AnaPencere inherits Window {
             AgBolumu {
                 visible: root.bolum == "ag-paneli" || root.bolum == "ag-testi";
             }
+            ayarlar-bolumu := AyarlarBolumu {
+                visible: root.bolum == "ayarlar" || root.bolum == "gelistirici";
+            }
         }
 
         // Üst bilgi
@@ -265,7 +272,7 @@ export component AnaPencere inherits Window {
             if root.ekran != 2 : Text { text: "Geri  "; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran != 2 : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
             if root.ekran != 2 : Text { text: "Onayla"; color: Tema.yazi-soluk; vertical-alignment: center; }
-            if root.ekran == 2 && root.bolum != "sohbetler" : Text { text: "▲ ▼  Seç     ◀ ▶  Liste / ayrıntı     "; color: Tema.yazi-soluk; vertical-alignment: center; }
+            if root.ekran == 2 && root.bolum != "sohbetler" : Text { text: root.bolum == "ayarlar" ? "▲ ▼  Seç     ◀ ▶  Değiştir     " : root.bolum == "gelistirici" ? "▲ ▼  Seç     " : "▲ ▼  Seç     ◀ ▶  Liste / ayrıntı     "; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran == 2 && root.bolum != "sohbetler" : TusSimgesi { harf: "A"; renk: Tema.a-tusu; y: 4px; }
             if root.ekran == 2 && root.bolum != "sohbetler" : Text { text: "Enter  Onayla   "; color: Tema.yazi-soluk; vertical-alignment: center; }
             if root.ekran == 2 : TusSimgesi { harf: "B"; renk: Tema.b-tusu; y: 4px; }

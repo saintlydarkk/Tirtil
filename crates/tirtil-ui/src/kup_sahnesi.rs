@@ -113,7 +113,7 @@ impl KupSahnesi {
                     s.cizici = Some(KupCizici::yeni(&cihaz));
                     s.gpu = Some((cihaz, kuyruk));
                 }
-                None => eprintln!("Uyarı: küp çizilemiyor; hiçbir çizim cihazı bulunamadı."),
+                None => kayit!("Uyarı: küp çizilemiyor; hiçbir çizim cihazı bulunamadı."),
             }
             let zayif = pencere.as_weak();
             let sahne2 = sahne.clone();

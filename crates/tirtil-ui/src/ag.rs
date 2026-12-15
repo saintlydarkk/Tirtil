@@ -202,7 +202,7 @@ impl Ag {
         };
         let gecici = self.kayit_yolu.with_extension("toml.gecici");
         if let Err(e) = std::fs::write(&gecici, metin).and_then(|_| std::fs::rename(&gecici, &self.kayit_yolu)) {
-            eprintln!("Uyarı: ağ testi sonuçları yazılamadı: {e}");
+            kayit!("Uyarı: ağ testi sonuçları yazılamadı: {e}");
         }
     }
 

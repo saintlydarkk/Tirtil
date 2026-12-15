@@ -206,7 +206,7 @@ impl Cihazlar {
 
     fn kaydet(&self) {
         if let Err(e) = self.rehber.kaydet(&self.rehber_yolu) {
-            eprintln!("Uyarı: {e}");
+            kayit!("Uyarı: {e}");
         }
         // "Benim cihazım" olanlardan gelen dosyalar sorulmadan kabul edilir.
         for k in &self.rehber.kisiler {
@@ -250,13 +250,13 @@ impl Cihazlar {
             self.ag.spawn(async move {
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 if let Err(e) = dugum.gorunurluk(false).await {
-                    eprintln!("Uyarı: görünürlük değiştirilemedi: {e:#}");
+                    kayit!("Uyarı: görünürlük değiştirilemedi: {e:#}");
                 }
             });
         } else if eski == Durum::Gorunmez {
             self.ag.spawn(async move {
                 if let Err(e) = dugum.gorunurluk(true).await {
-                    eprintln!("Uyarı: görünürlük değiştirilemedi: {e:#}");
+                    kayit!("Uyarı: görünürlük değiştirilemedi: {e:#}");
                 }
             });
             self.herkese_durum();
