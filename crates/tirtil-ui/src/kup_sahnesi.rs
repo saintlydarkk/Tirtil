@@ -49,6 +49,12 @@ pub struct KupSahnesi {
     muzik_bitis: Option<Instant>,
     /// Açılış istendi ama çizim cihazı henüz hazır değil: ilk karede başlar.
     bekleyen_acilis: Option<AcilisAyari>,
+    /// Açılış öncesi ısınma: üst üste kaç kare akıcı çizildi, ısınma ne zaman başladı.
+    /// (Ekran kartı ilk karelerde shader derlerken takılır; animasyon o sırada başlarsa
+    /// ilk saniyeler atlanmış görünür.)
+    akici_kare: u32,
+    son_kare_ani: Option<Instant>,
+    isinma_bas: Option<Instant>,
 }
 
 /// Açılış ayarları (tirtil-settings'ten).
@@ -110,6 +116,9 @@ impl KupSahnesi {
             },
             muzik_bitis: None,
             bekleyen_acilis: None,
+            akici_kare: 0,
+            son_kare_ani: None,
+            isinma_bas: None,
         }));
 
         if acilis_ayari.animasyon {
@@ -250,16 +259,31 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
     let boyut = p.window().size();
     let boyut = (boyut.width.max(1), boyut.height.max(1));
     let boyut_degisti = boyut != s.son_boyut;
-    // Bekleyen açılışı, çizim cihazı hazırsa şimdi başlat (müzik de aynı andan hizalanır).
-    if s.cizici.is_some() {
-        if let Some(ayar) = s.bekleyen_acilis.take() {
-            let bas = Instant::now();
-            s.acilis = Some(bas);
-            if ayar.muzik && ayar.ses_duzeyi > 0.0 {
-                s.muzik = Calici::acilis(ses_olaylari(), acilis::SURE, ayar.ses_duzeyi, bas);
+    // Bekleyen açılışı, çizim cihazı hazır ve kareler akıcı akmaya başlayınca başlat
+    // (müzik de aynı andan hizalanır). En fazla 2 sn beklenir.
+    if s.cizici.is_some() && s.bekleyen_acilis.is_some() {
+        let isinma_bas = *s.isinma_bas.get_or_insert(simdi);
+        s.akici_kare = if dt < 0.04 { s.akici_kare + 1 } else { 0 };
+        if s.akici_kare >= 4 || simdi - isinma_bas > Duration::from_secs(2) {
+            if let Some(ayar) = s.bekleyen_acilis.take() {
+                let bas = Instant::now();
+                s.acilis = Some(bas);
+                kayit!("Açılış animasyonu başladı ({} ms ısınmadan sonra).", (simdi - isinma_bas).as_millis());
+                if ayar.muzik && ayar.ses_duzeyi > 0.0 {
+                    s.muzik = Calici::acilis(ses_olaylari(), acilis::SURE, ayar.ses_duzeyi, bas);
+                }
             }
         }
     }
+    // Animasyon sırasında uzun bir takılma olursa (pencere taşıma, sistem yükü) animasyonu
+    // atlatmak yerine o kadar ileri kaydır; böylece hiçbir an kaçmaz.
+    if let Some(bas) = s.acilis {
+        let gercek = (simdi - s.son_kare_ani.unwrap_or(simdi)).as_secs_f32();
+        if gercek > 0.15 && s.muzik.is_none() {
+            s.acilis = Some(bas + Duration::from_secs_f32(gercek - 0.05));
+        }
+    }
+    s.son_kare_ani = Some(simdi);
     // Ana menüde küp, havada süzülüyormuş gibi çok hafif salınır (her zaman canlı).
     let ana_menude = matches!(s.menu.ekran, Ekran::Ana { .. }) && !s.acilista();
     let hedef_salinim = if ana_menude { 1.0 } else { 0.0 };
@@ -320,11 +344,14 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
                 // Büyük küp doğarken kenar yazıları menüyle birlikte belirsin.
                 let mut kupler = k.kupler;
                 if let Some(son) = kupler.last_mut() {
-                    son.etiketler = k.menu;
+                    // Yazılar, TIRTIL başlığı söndükçe belirsin (üst üste binmesin).
+                    son.etiketler = k.menu * (1.0 - k.baslik).clamp(0.0, 1.0);
                 }
                 kupler
             }
         }
+        // Açılış ısınırken ekran boş (siyah) kalır; menü küpü önceden görünmez.
+        None if s.bekleyen_acilis.is_some() => Vec::new(),
         None => vec![durum],
     };
 
@@ -565,6 +592,16 @@ fn ekrani_uygula(p: &AnaPencere, sahne: &Paylasimli) {
 
 /// Açılış animasyonunu geçer (tuş ya da fare tıklaması).
 pub fn atla(p: &AnaPencere, sahne: &Paylasimli) {
+    // Program açılırken kazara gelen tıklama/tuş (ör. pencereyi odaklamak) açılışı
+    // hemen geçmesin: ilk 0,7 sn atlama kabul edilmez.
+    if let Some(bas) = sahne.borrow().acilis {
+        if bas.elapsed() < Duration::from_millis(700) {
+            return;
+        }
+    } else if sahne.borrow().bekleyen_acilis.is_some() {
+        return;
+    }
+    kayit!("Açılış animasyonu kullanıcı tarafından geçildi.");
     sahne.borrow_mut().acilisi_bitir(p);
     canlandir(p, sahne);
 }
