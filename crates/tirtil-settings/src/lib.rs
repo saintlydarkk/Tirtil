@@ -18,6 +18,8 @@ pub struct Ayarlar {
     pub aktarim: Aktarim,
     pub ag: Ag,
     pub bildirim: Bildirim,
+    pub gorunum: Gorunum,
+    pub ses: Ses,
     pub gelistirici: Gelistirici,
 }
 
@@ -99,6 +101,54 @@ pub struct Bildirim {
 impl Default for Bildirim {
     fn default() -> Self {
         Self { ses: true, mesaj_onizleme: true }
+    }
+}
+
+/// Görünüm: yazı tipi.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gorunum {
+    /// Programın yazı tipi (sistemde kurulu bir yazı tipi adı)
+    pub yazi_tipi: String,
+}
+
+impl Default for Gorunum {
+    fn default() -> Self {
+        Self { yazi_tipi: "Trebuchet MS".into() }
+    }
+}
+
+/// Menü sesleri ve özel ses dosyaları.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ses {
+    /// Küp dönerken, menüye girip çıkarken ses çalsın mı
+    pub menu_sesleri: bool,
+    /// Menü seslerinin düzeyi (0.0 – 1.0)
+    pub menu_ses_duzeyi: f64,
+    /// Hazır ses paketi: "cam", "yumusak" ya da "retro"
+    pub ses_paketi: String,
+    /// Özel ses dosyaları (.wav). Boşsa paketteki ses çalar.
+    pub hareket_sesi: String,
+    pub giris_sesi: String,
+    pub geri_sesi: String,
+    pub gecersiz_sesi: String,
+    /// Açılış müziği yerine çalacak .wav dosyası. Boşsa Tırtıl'ın kendi müziği.
+    pub acilis_muzigi_dosyasi: String,
+}
+
+impl Default for Ses {
+    fn default() -> Self {
+        Self {
+            menu_sesleri: true,
+            menu_ses_duzeyi: 0.7,
+            ses_paketi: "cam".into(),
+            hareket_sesi: String::new(),
+            giris_sesi: String::new(),
+            geri_sesi: String::new(),
+            gecersiz_sesi: String::new(),
+            acilis_muzigi_dosyasi: String::new(),
+        }
     }
 }
 

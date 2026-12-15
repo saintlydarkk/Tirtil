@@ -192,12 +192,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pencere = AnaPencere::new()?;
     // Geliştirici: TIRTIL_TEST_TUSLAR verilmişse açılış atlanır (testler menüden başlar).
     let test_modu = std::env::var("TIRTIL_TEST_TUSLAR").is_ok();
+    let muzik_dosyasi = ayarlar.ses.acilis_muzigi_dosyasi.trim();
     let acilis_ayari = kup_sahnesi::AcilisAyari {
         animasyon: ayarlar.acilis.animasyon && !test_modu,
         muzik: ayarlar.acilis.muzik,
         ses_duzeyi: ayarlar.acilis.ses_duzeyi as f32,
+        muzik_dosyasi: (!muzik_dosyasi.is_empty()).then(|| std::path::PathBuf::from(muzik_dosyasi)),
     };
     let sahne = kup_sahnesi::KupSahnesi::kur(&pencere, dogrudan, acilis_ayari);
+    pencere.global::<Tema>().set_yazi_tipi(ayarlar.gorunum.yazi_tipi.as_str().into());
+    for h in kup_sahnesi::sesleri_uygula(&ayarlar.ses) {
+        kayit!("Uyarı: ses dosyası okunamadı — {h}");
+    }
     {
         let zayif = pencere.as_weak();
         let sahne = sahne.clone();
@@ -629,6 +635,15 @@ fn sohbete_ekle(p: &AnaPencere, satir: &str) {
 
 /// Cihazın kalıcı kimliğini okur. Yoksa `None` döner ve yenisi üretilir.
 /// Not: v1 geliştirme sürümünde düz dosyada; sonraki adımda işletim sisteminin anahtar kasasına taşınacak.
+/// Ayarlardaki yazı tipini arayüze uygular.
+pub fn yazi_tipini_uygula(ayarlar: &Ayarlar) {
+    cihazlar::PENCERE.with(|w| {
+        if let Some(p) = w.borrow().as_ref().and_then(|z| z.upgrade()) {
+            p.global::<Tema>().set_yazi_tipi(ayarlar.gorunum.yazi_tipi.as_str().into());
+        }
+    });
+}
+
 fn anahtari_yukle() -> Option<SecretKey> {
     let baytlar = std::fs::read(anahtar_dosyasi()).ok()?;
     let dizi: [u8; 32] = baytlar.try_into().ok()?;

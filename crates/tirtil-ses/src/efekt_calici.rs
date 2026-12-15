@@ -4,7 +4,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{Arc, Mutex};
 
-use crate::efekt::{efekt_uret, Efekt};
+use crate::efekt::{paket_efekti, wav_oku, Efekt, Paket};
 
 struct Ses {
     hangi: usize,
@@ -12,7 +12,8 @@ struct Ses {
 }
 
 struct Ortak {
-    sesler: Vec<Vec<f32>>,
+    sesler: Mutex<Vec<Vec<f32>>>,
+    hiz: u32,
     calanlar: Mutex<Vec<Ses>>,
     duzey: Mutex<f32>,
 }
@@ -32,7 +33,8 @@ impl EfektCalici {
         let kanal = ayar.channels as usize;
         let hiz = ayar.sample_rate;
         let ortak = Arc::new(Ortak {
-            sesler: Efekt::HEPSI.iter().map(|&e| efekt_uret(e, hiz)).collect(),
+            sesler: Mutex::new(Efekt::HEPSI.iter().map(|&e| paket_efekti(e, hiz, Paket::Cam)).collect()),
+            hiz,
             calanlar: Mutex::new(Vec::new()),
             duzey: Mutex::new(ses_duzeyi.clamp(0.0, 1.0)),
         });
@@ -71,6 +73,31 @@ impl EfektCalici {
         }
     }
 
+    /// Ses paketini ve özel ses dosyalarını ayarlar (sıra: hareket, giriş, geri, geçersiz).
+    /// Özel dosya okunamazsa o efekt için paketteki ses kalır; hatalar döndürülür.
+    pub fn sesleri_ayarla(&self, paket: Paket, ozel: [Option<std::path::PathBuf>; 4]) -> Vec<String> {
+        let mut hatalar = Vec::new();
+        let yeni: Vec<Vec<f32>> = Efekt::HEPSI
+            .iter()
+            .zip(ozel)
+            .map(|(&e, yol)| match yol {
+                Some(y) => match wav_oku(&y, self.ortak.hiz, 3.0) {
+                    Ok(v) => v,
+                    Err(h) => {
+                        hatalar.push(h);
+                        paket_efekti(e, self.ortak.hiz, paket)
+                    }
+                },
+                None => paket_efekti(e, self.ortak.hiz, paket),
+            })
+            .collect();
+        if let (Ok(mut s), Ok(mut c)) = (self.ortak.sesler.lock(), self.ortak.calanlar.lock()) {
+            c.clear();
+            *s = yeni;
+        }
+        hatalar
+    }
+
     /// Ses düzeyini değiştirir (0..1).
     pub fn duzey_ayarla(&self, d: f32) {
         if let Ok(mut x) = self.ortak.duzey.lock() {
@@ -81,14 +108,14 @@ impl EfektCalici {
 
 fn doldur<T: Copy + Default>(o: &Ortak, b: &mut [T], kanal: usize, donustur: impl Fn(f32) -> T) {
     let duzey = o.duzey.try_lock().map(|d| *d).unwrap_or(0.6);
-    let Ok(mut calanlar) = o.calanlar.try_lock() else {
+    let (Ok(mut calanlar), Ok(sesler)) = (o.calanlar.try_lock(), o.sesler.try_lock()) else {
         b.fill(T::default());
         return;
     };
     for kare in b.chunks_mut(kanal.max(1)) {
         let (mut s, mut g) = (0.0f32, 0.0f32);
         for c in calanlar.iter_mut() {
-            let v = &o.sesler[c.hangi];
+            let v = &sesler[c.hangi];
             if c.konum + 1 < v.len() {
                 s += v[c.konum];
                 g += v[c.konum + 1];
@@ -107,5 +134,5 @@ fn doldur<T: Copy + Default>(o: &Ortak, b: &mut [T], kanal: usize, donustur: imp
             }
         }
     }
-    calanlar.retain(|c| c.konum < o.sesler[c.hangi].len());
+    calanlar.retain(|c| c.konum < sesler[c.hangi].len());
 }

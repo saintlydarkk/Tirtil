@@ -54,3 +54,22 @@ yapay_gecikme_ms = 0
 yapay_paket_kaybi = 0.0
 # Güvenli mod: temalar ve eklentiler olmadan başlar
 guvenli_mod = false
+
+[gorunum]
+# Programın yazı tipi (bilgisayarda kurulu bir yazı tipi adı)
+yazi_tipi = "Trebuchet MS"
+
+[ses]
+# Küp dönerken, menüye girip çıkarken ses çalsın mı
+menu_sesleri = true
+# Menü seslerinin düzeyi (0.0 – 1.0)
+menu_ses_duzeyi = 0.7
+# Hazır ses paketi: "cam", "yumusak" ya da "retro"
+ses_paketi = "cam"
+# Özel ses dosyaları (.wav, en fazla 3 sn). Boşsa paketteki ses çalar.
+hareket_sesi = ""
+giris_sesi = ""
+geri_sesi = ""
+gecersiz_sesi = ""
+# Açılışta Tırtıl müziği yerine çalacak .wav (en fazla 30 sn). Boşsa Tırtıl müziği.
+acilis_muzigi_dosyasi = ""

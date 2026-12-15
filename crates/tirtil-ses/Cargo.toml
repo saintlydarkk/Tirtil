@@ -11,6 +11,7 @@ cikis = ["dep:cpal"]
 
 [dependencies]
 cpal = { version = "0.18", optional = true }
+hound = "3"
 
 [dev-dependencies]
 tirtil-kup = { path = "../tirtil-kup" }

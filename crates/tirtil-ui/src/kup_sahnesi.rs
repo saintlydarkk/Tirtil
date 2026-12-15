@@ -63,11 +63,33 @@ pub struct KupSahnesi {
 }
 
 /// Açılış ayarları (tirtil-settings'ten).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AcilisAyari {
     pub animasyon: bool,
     pub muzik: bool,
     pub ses_duzeyi: f32,
+    /// Tırtıl müziği yerine çalınacak .wav (ayarlardan).
+    pub muzik_dosyasi: Option<std::path::PathBuf>,
+}
+
+thread_local! {
+    /// Ayar ekranının menü seslerini anında değiştirebilmesi için sahneye zayıf bağ.
+    static SAHNE: RefCell<std::rc::Weak<RefCell<KupSahnesi>>> = RefCell::new(std::rc::Weak::new());
+}
+
+/// Menü ses ayarlarını uygular (paket, özel dosyalar, düzey). Okunamayan dosyaların hatalarını döndürür.
+pub fn sesleri_uygula(ses: &tirtil_settings::Ses) -> Vec<String> {
+    SAHNE.with(|z| {
+        let Some(sahne) = z.borrow().upgrade() else { return Vec::new() };
+        let s = sahne.borrow();
+        let Some(e) = &s.efekt else { return Vec::new() };
+        e.duzey_ayarla(if ses.menu_sesleri { ses.menu_ses_duzeyi as f32 } else { 0.0 });
+        let yol = |y: &String| (!y.trim().is_empty()).then(|| std::path::PathBuf::from(y.trim()));
+        e.sesleri_ayarla(
+            tirtil_ses::Paket::adindan(&ses.ses_paketi),
+            [yol(&ses.hareket_sesi), yol(&ses.giris_sesi), yol(&ses.geri_sesi), yol(&ses.gecersiz_sesi)],
+        )
+    })
 }
 
 pub type Paylasimli = Rc<RefCell<KupSahnesi>>;
@@ -114,11 +136,7 @@ impl KupSahnesi {
             muzik: None,
             fare_bas: None,
             suruklendi: false,
-            efekt: if acilis_ayari.ses_duzeyi > 0.0 {
-                tirtil_ses::EfektCalici::yeni(acilis_ayari.ses_duzeyi * 0.8)
-            } else {
-                None
-            },
+            efekt: tirtil_ses::EfektCalici::yeni(0.7),
             muzik_bitis: None,
             bekleyen_acilis: None,
             akici_kare: 0,
@@ -127,6 +145,7 @@ impl KupSahnesi {
             ileri_gecmisi: Vec::new(),
             isinma_bas: None,
         }));
+        SAHNE.with(|z| *z.borrow_mut() = Rc::downgrade(&sahne));
 
         if acilis_ayari.animasyon {
             // Saat, ilk kare çizilebildiğinde başlar (pencere ve ekran kartı hazır olunca).
@@ -286,7 +305,10 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
                 s.acilis = Some(bas);
                 kayit!("Açılış animasyonu başladı ({} ms ısınmadan sonra).", (simdi - isinma_bas).as_millis());
                 if ayar.muzik && ayar.ses_duzeyi > 0.0 {
-                    s.muzik = Calici::acilis(ses_olaylari(), acilis::SURE, ayar.ses_duzeyi, bas);
+                    s.muzik = match ayar.muzik_dosyasi {
+                        Some(yol) => Calici::acilis_dosyadan(yol, ayar.ses_duzeyi, bas),
+                        None => Calici::acilis(ses_olaylari(), acilis::SURE, ayar.ses_duzeyi, bas),
+                    };
                 }
             }
         }

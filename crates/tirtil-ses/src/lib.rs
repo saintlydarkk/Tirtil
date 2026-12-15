@@ -12,7 +12,7 @@ mod calici;
 #[cfg(feature = "cikis")]
 mod efekt_calici;
 
-pub use efekt::{efekt_uret, Efekt};
+pub use efekt::{efekt_uret, paket_efekti, wav_oku, Efekt, Paket};
 pub use sentez::{acilis_muzigi, wav_yaz, Olay};
 
 #[cfg(feature = "cikis")]

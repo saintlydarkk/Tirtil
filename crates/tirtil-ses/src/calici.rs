@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use crate::{acilis_muzigi, Olay};
 
+
 struct Ortak {
     veri: OnceLock<Vec<f32>>,
     baslangic: Instant,
@@ -24,6 +25,26 @@ impl Calici {
     /// Açılış müziğini çalmaya başlar. Ses aygıtı yoksa `None` (program sessiz devam eder).
     /// `baslangic`: animasyonun başladığı an — ses bu ana göre hizalanır.
     pub fn acilis(olaylar: Vec<Olay>, sure: f32, ses_duzeyi: f32, baslangic: Instant) -> Option<Self> {
+        Self::baslat(Box::new(move |hiz| acilis_muzigi(hiz, &olaylar, sure)), ses_duzeyi, baslangic)
+    }
+
+    /// Açılışta Tırtıl'ın müziği yerine bir .wav dosyası çalar (en fazla 30 sn).
+    /// Dosya okunamazsa sessiz kalır ve hata günlüğe yazılır.
+    pub fn acilis_dosyadan(yol: std::path::PathBuf, ses_duzeyi: f32, baslangic: Instant) -> Option<Self> {
+        Self::baslat(
+            Box::new(move |hiz| match crate::wav_oku(&yol, hiz, 30.0) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Açılış müziği okunamadı: {e}");
+                    Vec::new()
+                }
+            }),
+            ses_duzeyi,
+            baslangic,
+        )
+    }
+
+    fn baslat(uretici: Box<dyn FnOnce(u32) -> Vec<f32> + Send>, ses_duzeyi: f32, baslangic: Instant) -> Option<Self> {
         let aygit = cpal::default_host().default_output_device()?;
         let yapi = aygit.default_output_config().ok()?;
         let bicim = yapi.sample_format();
@@ -37,7 +58,7 @@ impl Calici {
             std::thread::Builder::new()
                 .name("tirtil-ses-sentez".into())
                 .spawn(move || {
-                    let mut m = acilis_muzigi(hiz, &olaylar, sure);
+                    let mut m = uretici(hiz);
                     let d = ses_duzeyi.clamp(0.0, 1.0);
                     m.iter_mut().for_each(|v| *v *= d);
                     let _ = ortak.veri.set(m);

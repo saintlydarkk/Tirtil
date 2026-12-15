@@ -28,7 +28,20 @@ enum Ayar {
     IndirmeKlasoru,
     YenidenDeneme,
     LanKesfi,
+    YaziTipi,
+    MenuSesleri,
+    MenuSesDuzeyi,
+    SesPaketi,
+    /// Özel ses dosyası: 0 hareket, 1 giriş, 2 geri, 3 geçersiz.
+    OzelSes(u8),
+    AcilisMuzigiDosyasi,
 }
+
+/// Seçilebilir yazı tipleri (Windows, Mac ve Linux'ta yaygın olanlar; yoksa sistem benzerini kullanır).
+const YAZI_TIPLERI: [&str; 8] =
+    ["Trebuchet MS", "Segoe UI", "Verdana", "Tahoma", "Arial", "Georgia", "Consolas", "Comic Sans MS"];
+const SES_PAKETLERI: [(&str, &str); 3] = [("cam", "Cam"), ("yumusak", "Yumuşak"), ("retro", "Retro")];
+const OZEL_SES_ADLARI: [&str; 4] = ["Küp dönüşü sesi", "Menüye giriş sesi", "Geri dönüş sesi", "Geçersiz tuş sesi"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Gel {
@@ -102,10 +115,21 @@ impl AyarEkrani {
                 Baslik("GENEL"),
                 Ayar(self::Ayar::Ad),
                 Ayar(self::Ayar::AcilisDurumu),
+                Baslik("GÖRÜNÜM"),
+                Ayar(self::Ayar::YaziTipi),
                 Baslik("AÇILIŞ"),
                 Ayar(self::Ayar::Animasyon),
                 Ayar(self::Ayar::Muzik),
                 Ayar(self::Ayar::SesDuzeyi),
+                Ayar(self::Ayar::AcilisMuzigiDosyasi),
+                Baslik("MENÜ SESLERİ"),
+                Ayar(self::Ayar::MenuSesleri),
+                Ayar(self::Ayar::MenuSesDuzeyi),
+                Ayar(self::Ayar::SesPaketi),
+                Ayar(self::Ayar::OzelSes(0)),
+                Ayar(self::Ayar::OzelSes(1)),
+                Ayar(self::Ayar::OzelSes(2)),
+                Ayar(self::Ayar::OzelSes(3)),
                 Baslik("DOSYA AKTARIMI"),
                 Ayar(self::Ayar::Kuyruk),
             ];
@@ -176,6 +200,36 @@ impl AyarEkrani {
                 }
             }
             Ayar::LanKesfi => g.ag.lan_kesfi = !g.ag.lan_kesfi,
+            Ayar::YaziTipi => {
+                let i = YAZI_TIPLERI.iter().position(|y| *y == g.gorunum.yazi_tipi).unwrap_or(0) as i32;
+                g.gorunum.yazi_tipi = YAZI_TIPLERI[(i + yon).rem_euclid(YAZI_TIPLERI.len() as i32) as usize].into();
+            }
+            Ayar::MenuSesleri => g.ses.menu_sesleri = !g.ses.menu_sesleri,
+            Ayar::MenuSesDuzeyi => {
+                let yeni = ((g.ses.menu_ses_duzeyi * 10.0).round() as i32 + yon).clamp(0, 10);
+                g.ses.menu_ses_duzeyi = yeni as f64 / 10.0;
+            }
+            Ayar::SesPaketi => {
+                let i = SES_PAKETLERI.iter().position(|(k, _)| *k == g.ses.ses_paketi).unwrap_or(0) as i32;
+                g.ses.ses_paketi = SES_PAKETLERI[(i + yon).rem_euclid(SES_PAKETLERI.len() as i32) as usize].0.into();
+            }
+            Ayar::OzelSes(_) | Ayar::AcilisMuzigiDosyasi => {
+                let alan = match a {
+                    Ayar::OzelSes(0) => &mut g.ses.hareket_sesi,
+                    Ayar::OzelSes(1) => &mut g.ses.giris_sesi,
+                    Ayar::OzelSes(2) => &mut g.ses.geri_sesi,
+                    Ayar::OzelSes(_) => &mut g.ses.gecersiz_sesi,
+                    _ => &mut g.ses.acilis_muzigi_dosyasi,
+                };
+                if yon < 0 {
+                    alan.clear(); // ◀: hazır sese dön
+                } else {
+                    match rfd::FileDialog::new().set_title("Ses dosyası seç (.wav)").add_filter("WAV ses", &["wav"]).pick_file() {
+                        Some(f) => *alan = f.display().to_string(),
+                        None => return,
+                    }
+                }
+            }
         }
         self.kaydet_ve_uygula(a);
         self.satirlari_kur();
@@ -235,6 +289,12 @@ impl AyarEkrani {
             Ayar::Kuyruk | Ayar::Eszamanli => {
                 let n = crate::aktarim_siniri(&self.ayarlar);
                 crate::aktarimlarla(|x| x.sinir_ayarla(n));
+            }
+            Ayar::YaziTipi => crate::yazi_tipini_uygula(&self.ayarlar),
+            Ayar::MenuSesleri | Ayar::MenuSesDuzeyi | Ayar::SesPaketi | Ayar::OzelSes(_) => {
+                for h in crate::kup_sahnesi::sesleri_uygula(&self.ayarlar.ses) {
+                    crate::kayit!("Uyarı: ses dosyası okunamadı — {h}");
+                }
             }
             _ => {}
         }
@@ -417,6 +477,26 @@ impl AyarEkrani {
             }
             Ayar::YenidenDeneme => (format!("{} kez", g.aktarim.yeniden_deneme), true),
             Ayar::LanKesfi => (acik(g.ag.lan_kesfi), true),
+            Ayar::YaziTipi => (g.gorunum.yazi_tipi.clone(), true),
+            Ayar::MenuSesleri => (acik(g.ses.menu_sesleri), true),
+            Ayar::MenuSesDuzeyi => (format!("%{:.0}", g.ses.menu_ses_duzeyi * 100.0), true),
+            Ayar::SesPaketi => {
+                (SES_PAKETLERI.iter().find(|(k, _)| *k == g.ses.ses_paketi).map_or("Cam", |(_, a)| a).into(), true)
+            }
+            Ayar::OzelSes(_) | Ayar::AcilisMuzigiDosyasi => {
+                let y = match a {
+                    Ayar::OzelSes(0) => &g.ses.hareket_sesi,
+                    Ayar::OzelSes(1) => &g.ses.giris_sesi,
+                    Ayar::OzelSes(2) => &g.ses.geri_sesi,
+                    Ayar::OzelSes(_) => &g.ses.gecersiz_sesi,
+                    _ => &g.ses.acilis_muzigi_dosyasi,
+                };
+                if y.trim().is_empty() {
+                    ((if a == Ayar::AcilisMuzigiDosyasi { "Tırtıl müziği" } else { "Paketteki ses" }).into(), false)
+                } else {
+                    (Path::new(y).file_name().map(|a| a.to_string_lossy().to_string()).unwrap_or_else(|| y.clone()), false)
+                }
+            }
         }
     }
 
@@ -434,6 +514,12 @@ impl AyarEkrani {
                 Ayar::IndirmeKlasoru => "Gelen dosyalar klasörü",
                 Ayar::YenidenDeneme => "Kopunca yeniden deneme",
                 Ayar::LanKesfi => "Ev ağında cihaz bulma",
+                Ayar::YaziTipi => "Yazı tipi",
+                Ayar::MenuSesleri => "Menü sesleri",
+                Ayar::MenuSesDuzeyi => "Menü ses düzeyi",
+                Ayar::SesPaketi => "Ses paketi",
+                Ayar::OzelSes(n) => OZEL_SES_ADLARI[(*n as usize).min(3)],
+                Ayar::AcilisMuzigiDosyasi => "Açılış müziği dosyası",
             }
             .into(),
             Satir::Gel(g) => match g {
@@ -473,6 +559,12 @@ impl AyarEkrani {
                 ),
                 Ayar::YenidenDeneme => format!("Bağlantı koparsa aktarım kaç kez yeniden denensin. Her denemede kaldığı yerden sürer.{hemen}"),
                 Ayar::LanKesfi => format!("Ev ağındaki Tırtıl cihazlarını kendiliğinden bulma (mDNS). Kapalıyken yeni cihaz bulunmaz ve eşleşilemez.{sonra}"),
+                Ayar::YaziTipi => format!("Programdaki yazıların yazı tipi. Bilgisayarda kurulu değilse sistem en yakın yazı tipini kullanır. Büyük başlıklar her zaman noktalı (LED) yazıdır.{hemen}"),
+                Ayar::MenuSesleri => format!("Küp dönerken, bir menüye girip çıkarken çalan kısa sesler.{hemen}"),
+                Ayar::MenuSesDuzeyi => format!("Menü seslerinin düzeyi. %0 sessiz.{hemen}"),
+                Ayar::SesPaketi => format!("Hazır ses takımları:\nCam — cam ve marimba tınısı\nYumuşak — alçak, yuvarlak, yastık gibi\nRetro — eski konsollar gibi kare dalga bip'ler\n\nÖzel ses dosyası seçtiğin efektlerde senin dosyan çalar.{hemen}"),
+                Ayar::OzelSes(_) => format!("Bu an için kendi sesini seç (.wav, en fazla 3 sn).\nEnter / ▶: dosya seç · ◀: paketteki sese dön.{hemen}"),
+                Ayar::AcilisMuzigiDosyasi => format!("Açılışta Tırtıl'ın müziği yerine kendi sesini çal (.wav, en fazla 30 sn). Animasyon aynı kalır.\nEnter / ▶: dosya seç · ◀: Tırtıl müziğine dön.{sonra}"),
             },
             Satir::Gel(g) => match g {
                 Gel::AyarDosyasiniAc => format!(
