@@ -316,8 +316,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let zayif = pencere.as_weak();
             let sahne = sahne_fare.clone();
             pencere.on_onizleme_tikla(move |i| {
-                if let Some(p) = zayif.upgrade() {
-                    kup_sahnesi::onizleme_tikla(&p, &sahne, i.max(0) as usize);
+                // Seç, sonra Enter'ı klavyeyle aynı yoldan işle: bölümün denetçisi de kurulur.
+                if kup_sahnesi::onizleme_sec(&sahne, i.max(0) as usize) {
+                    tus_isle(&zayif, &sahne, &char::from(slint::platform::Key::Return).to_string());
                 }
             });
         }
@@ -386,6 +387,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 tus_isle(&zayif, &sahne, &char::from(slint::platform::Key::Escape).to_string());
                             } else if let Some(p) = zayif.upgrade() {
                                 kup_sahnesi::ileri(&p, &sahne);
+                                bolum_denetcisini_ac(&p);
                             }
                         });
                         return EventResult::PreventDefault;
@@ -506,6 +508,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Klavyeden (ya da test aracından) gelen bir tuş.
 /// "Arkadaşlar ve cihazlar" açıksa önce o bölüm işler; bölüm "menüye dön" derse küp menüye geçer.
+/// Açık bölümün denetçisini kurar (klavye dışındaki yollarla bölüme girilince).
+fn bolum_denetcisini_ac(p: &AnaPencere) {
+    if p.get_ekran() != 2 {
+        return;
+    }
+    let bolum = p.get_bolum();
+    if bolum == "cihazlar" {
+        cihazlarla(|c| c.ac(p));
+    } else if aktarim_bolumu(&bolum) {
+        aktarimlarla(|a| a.ac(p, bolum == "aktarim-gecmisi"));
+    } else if ayar_bolumu(&bolum) {
+        ayarlarla(|a| a.ac(p, bolum == "gelistirici"));
+    } else if ag_bolumu(&bolum) {
+        agla(|a| a.ac(p, bolum == "ag-testi", None));
+    }
+}
+
 fn tus_isle(zayif: &slint::Weak<AnaPencere>, sahne: &kup_sahnesi::Paylasimli, metin: &str) {
     let Some(p) = zayif.upgrade() else { return };
     // Gelen dosya teklifi açıksa tuşlar önce ona gider.

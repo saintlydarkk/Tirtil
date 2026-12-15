@@ -474,6 +474,9 @@ fn kare(p: &AnaPencere, sahne: &Paylasimli) {
                         kayit!("İlk küp karesi ekrana verildi ({}×{}).", boyut.0, boyut.1);
                     }
                     p.set_kup_dokusu(resim);
+                    // Doku aynı nesne olduğu için Slint değiştiğini anlamaz: pencereyi açıkça
+                    // yeniden çizdir. (Yoksa açılışta görüntü donuk kalır, yalnızca ses gelir.)
+                    p.window().request_redraw();
                 }
                 Err(e) => {
                     if !KARE_HATASI.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -649,14 +652,15 @@ pub fn fare(p: &AnaPencere, sahne: &Paylasimli, tur: i32, x: f32, y: f32) {
     }
 }
 
-/// Önizlemede bir seçeneğe tıklandı: önce o seçenek seçilir, sonra açılır.
-pub fn onizleme_tikla(p: &AnaPencere, sahne: &Paylasimli, i: usize) {
+/// Önizlemede bir seçenek seçer (fareyle tıklama). Açmak için ardından Enter işlenir
+/// (main'deki yol, bölümün kendi denetçisini de kurar). Önizlemede değilse `false`.
+pub fn onizleme_sec(sahne: &Paylasimli, i: usize) -> bool {
     let yon = match sahne.borrow().menu.ekran {
         Ekran::Onizleme { yon, .. } => yon,
-        _ => return,
+        _ => return false,
     };
     sahne.borrow_mut().menu.ekran = Ekran::Onizleme { yon, secim: i.min(1) };
-    tusa_bas(p, sahne, Tus::Onay);
+    true
 }
 
 /// Farenin "ileri" tuşu: en son geri çıkılan yere yeniden girer (tarayıcıdaki gibi).

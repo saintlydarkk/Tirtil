@@ -4,6 +4,10 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a11 — İki hata düzeltmesi
+- **Açılışta görüntü gelmemesi (yalnızca ses):** Ekran kartı yolunda küp dokusu her karede aynı nesne olduğu için arayüz değiştiğini anlamıyor ve pencereyi yeniden çizmiyordu; görüntü ancak "TIRTIL" yazısı belirince (başka bir şey değişince) geliyordu. Artık her karede pencere açıkça yeniden çizdiriliyor.
+- **Fareyle tıklayınca bölümlerin boş açılması:** Fareyle seçenek tıklanınca bölüm açılıyor ama bölümün kendi denetçisi (Ayarlar, Dosya gönder, Ağ…) kurulmuyordu; gamepad ve klavye doğru yoldan gittiği için onlarla çalışıyordu. Fare tıklaması ve farenin ileri tuşu artık aynı yoldan gidiyor.
+
 ## 0.3.0-a10 — Teşhis
 - Program her açılışta veri klasörüne `tirtil-gunluk.txt` yazar (Windows: `%APPDATA%\Tirtil\tirtil-gunluk.txt`): sürüm, çizim yolu (ekran kartı / uyumlu), küp çizicisinin kurulması, ilk karenin ekrana verilmesi, açılan bölümler, hatalar.
 - `TIRTIL_UYUMLU=1` ile ekran kartı yolu atlanıp uyumlu modda açılır (sorunun ekran kartı yolunda olup olmadığını anlamak için).
