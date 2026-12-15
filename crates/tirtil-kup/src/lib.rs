@@ -114,8 +114,11 @@ struct Hedef {
     en: u32,
     boy: u32,
     msaa: wgpu::TextureView,
-    sonuc: wgpu::Texture,
-    sonuc_gorunum: wgpu::TextureView,
+    /// İki sonuç dokusu sırayla kullanılır: arayüz her karede gerçekten yeni bir doku
+    /// görür (aynı doku verilirse bazı sistemlerde değiştiği anlaşılmaz, ekran donar).
+    sonuc: [wgpu::Texture; 2],
+    sonuc_gorunum: [wgpu::TextureView; 2],
+    sira: usize,
 }
 
 /// Küpü çizen nesne. Bir kez oluşturulur, her karede `ciz` çağrılır.
@@ -405,7 +408,10 @@ impl KupCizici {
         if !veri.is_empty() {
             kuyruk.write_buffer(&self.sahne, 0, &veri);
         }
-        let hedef = self.hedef.as_ref().expect("hedef az önce oluşturuldu");
+        let hedef = self.hedef.as_mut().expect("hedef az önce oluşturuldu");
+        hedef.sira ^= 1;
+        let hedef = &*hedef;
+        let sira = hedef.sira;
 
         let mut kodlayici =
             cihaz.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kup") });
@@ -415,7 +421,7 @@ impl KupCizici {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &hedef.msaa,
                     depth_slice: None,
-                    resolve_target: Some(&hedef.sonuc_gorunum),
+                    resolve_target: Some(&hedef.sonuc_gorunum[sira]),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                         store: wgpu::StoreOp::Discard,
@@ -447,7 +453,7 @@ impl KupCizici {
             }
         }
         kuyruk.submit(Some(kodlayici.finish()));
-        hedef.sonuc.clone()
+        hedef.sonuc[sira].clone()
     }
 }
 
@@ -561,7 +567,7 @@ fn hedef_olustur(cihaz: &wgpu::Device, en: u32, boy: u32) -> Hedef {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    let sonuc = cihaz.create_texture(&wgpu::TextureDescriptor {
+    let sonuc_yap = || cihaz.create_texture(&wgpu::TextureDescriptor {
         label: Some("kup-sonuc"),
         size: boyut,
         mip_level_count: 1,
@@ -573,12 +579,14 @@ fn hedef_olustur(cihaz: &wgpu::Device, en: u32, boy: u32) -> Hedef {
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
+    let sonuc = [sonuc_yap(), sonuc_yap()];
     Hedef {
         en,
         boy,
         msaa: msaa.create_view(&Default::default()),
-        sonuc_gorunum: sonuc.create_view(&Default::default()),
+        sonuc_gorunum: [sonuc[0].create_view(&Default::default()), sonuc[1].create_view(&Default::default())],
         sonuc,
+        sira: 0,
     }
 }
 

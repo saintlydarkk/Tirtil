@@ -4,6 +4,10 @@ Her sürümde ne yapıldığı ve ne olduğu burada yazar. En yenisi en üstte.
 Geliştirme dalı: `kup-yeni`. Eski tasarım `tasarim-v0.2` dalında olduğu gibi duruyor.
 Bu ara sürümler derlenip yayınlanmadı; yalnızca kaynak kodu olarak GitHub'da.
 
+## 0.3.0-a12 — Açılış görüntüsü için ikinci düzeltme
+- Küp artık iki doku arasında sırayla çiziliyor: arayüz her karede gerçekten yeni bir doku görüyor. Aynı doku verilince bazı sistemlerde (Windows/DirectX) değiştiği anlaşılmıyor, açılış siyah kalıyordu.
+- Ekran kartı yolu (Vulkan, yazılım sürücüsüyle) burada ilk kez denendi: açılış baştan sona görüntülü oynuyor, fareyle bölümler açılıyor.
+
 ## 0.3.0-a11 — İki hata düzeltmesi
 - **Açılışta görüntü gelmemesi (yalnızca ses):** Ekran kartı yolunda küp dokusu her karede aynı nesne olduğu için arayüz değiştiğini anlamıyor ve pencereyi yeniden çizmiyordu; görüntü ancak "TIRTIL" yazısı belirince (başka bir şey değişince) geliyordu. Artık her karede pencere açıkça yeniden çizdiriliyor.
 - **Fareyle tıklayınca bölümlerin boş açılması:** Fareyle seçenek tıklanınca bölüm açılıyor ama bölümün kendi denetçisi (Ayarlar, Dosya gönder, Ağ…) kurulmuyordu; gamepad ve klavye doğru yoldan gittiği için onlarla çalışıyordu. Fare tıklaması ve farenin ileri tuşu artık aynı yoldan gidiyor.
