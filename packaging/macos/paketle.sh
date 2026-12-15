@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mac: target/release/tirtil dosyasından Tirtil.app ve .dmg üretir.
 set -euo pipefail
-SURUM="${GITHUB_REF_NAME:-0.1.0}"
+SURUM="${GITHUB_REF_NAME:-0.2.0}"
 SURUM="${SURUM#v}"
 APP="paket/Tirtil.app"
 rm -rf paket

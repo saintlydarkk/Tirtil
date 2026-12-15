@@ -49,7 +49,7 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           $env:TIRTIL_SURUM = "${{ github.ref_name }}".TrimStart("v")
-          if ($env:TIRTIL_SURUM -notmatch '^\d') { $env:TIRTIL_SURUM = "0.1.0" }
+          if ($env:TIRTIL_SURUM -notmatch '^\d') { $env:TIRTIL_SURUM = "0.2.0" }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\tirtil.iss
 
       - name: Mac .dmg
