@@ -55,6 +55,8 @@ enum Eylem {
     Kaldir,
     KoduGoster,
     KoduGir,
+    /// "Yeni cihaz eşleştir"den: ev ağındaki eşleşmemiş bir cihazı seçip onun kodunu gir.
+    KodGirmeyeBasla,
 }
 
 enum Katman {
@@ -65,6 +67,8 @@ enum Katman {
     TakmaAd { id: String },
     Onay { id: String, secim: usize },
     Bilgi { baslik: String, yazi: String },
+    /// Kodu girilecek cihazı seç (ev ağında birden çok eşleşmemiş cihaz varsa).
+    CihazSec { liste: Vec<EndpointId>, secim: usize },
 }
 
 pub struct Cihazlar {
@@ -432,6 +436,21 @@ impl Cihazlar {
                 }
                 return Sonuc::Islendi;
             }
+            Katman::CihazSec { liste, secim } => {
+                match t {
+                    Some(Tus::Yukari) => *secim = secim.saturating_sub(1),
+                    Some(Tus::Asagi) => *secim = (*secim + 1).min(liste.len().saturating_sub(1)),
+                    Some(Tus::Onay) => {
+                        if let Some(h) = liste.get(*secim).copied() {
+                            self.katman =
+                                Katman::KodGir { hedef: h, haneler: [None; 6], konum: 0, bekliyor: false, hata: None };
+                        }
+                    }
+                    Some(Tus::Geri) => self.katman = Katman::Yok,
+                    _ => {}
+                }
+                return Sonuc::Islendi;
+            }
             Katman::Bilgi { .. } => {
                 if matches!(t, Some(Tus::Onay) | Some(Tus::Geri)) {
                     self.katman = Katman::Yok;
@@ -496,6 +515,33 @@ impl Cihazlar {
                     self.katman =
                         Katman::KodGir { hedef: *hedef, haneler: [None; 6], konum: 0, bekliyor: false, hata: None };
                 }
+            }
+            Eylem::KodGirmeyeBasla => {
+                let liste: Vec<EndpointId> = self
+                    .yakindakiler
+                    .keys()
+                    .filter(|id| self.rehber.bul(&id.to_string()).is_none())
+                    .copied()
+                    .collect();
+                self.katman = match liste.len() {
+                    0 => Katman::Bilgi {
+                        baslik: "EV AĞINDA CİHAZ BULUNAMADI".into(),
+                        yazi: if self.lan_kesfi {
+                            "Kodu gösteren cihaz burada görünmüyor. Kontrol et:\n\
+                             • İki cihaz da aynı ev ağında mı (misafir ağı değil)?\n\
+                             • Windows: güvenlik duvarında Tırtıl'a özel ağlar için izin verildi mi?\n\
+                             • Mac: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ → Tırtıl açık mı?\n\
+                             • Öbür cihazda Tırtıl açık ve “Görünmez” durumda değil mi?\n\
+                             Cihaz görününce listenin altındaki “Yakında” başlığında belirir."
+                                .into()
+                        } else {
+                            "Ev ağında cihaz bulma kapalı. Ayarlar → Ağ → “Ev ağında cihaz bulma”yı açıp programı yeniden başlat."
+                                .into()
+                        },
+                    },
+                    1 => Katman::KodGir { hedef: liste[0], haneler: [None; 6], konum: 0, bekliyor: false, hata: None },
+                    _ => Katman::CihazSec { liste, secim: 0 },
+                };
             }
             Eylem::MesajGonder => {
                 if let Some(id) = self.secili_kisi() {
@@ -660,6 +706,11 @@ impl Cihazlar {
                 self.onayla(&id, i);
             }
             Katman::Bilgi { .. } => self.katman = Katman::Yok,
+            Katman::CihazSec { liste, .. } => {
+                if let Some(h) = liste.get(i).copied() {
+                    self.katman = Katman::KodGir { hedef: h, haneler: [None; 6], konum: 0, bekliyor: false, hata: None };
+                }
+            }
             _ => {}
         }
         self.ciz(p);
@@ -746,7 +797,7 @@ impl Cihazlar {
 
     fn eylemleri_kur(&mut self) {
         self.eylemler = match self.satirlar.get(self.secim) {
-            Some(Satir::YeniEslesme) => vec![Eylem::KoduGoster],
+            Some(Satir::YeniEslesme) => vec![Eylem::KoduGoster, Eylem::KodGirmeyeBasla],
             Some(Satir::Yakin(_)) => vec![Eylem::KoduGir],
             Some(Satir::Kisi(id)) => {
                 let engelli = self.rehber.bul(id).is_some_and(|k| k.engelli);
@@ -836,7 +887,7 @@ impl Cihazlar {
                 v.set_katman(1);
                 v.set_katman_baslik("EŞLEŞTİRME KODU".into());
                 let mut yazi = format!(
-                    "Diğer cihazda: Mesajlar → Arkadaşlar ve cihazlar → Yakında listesinden “{benim_adim}” cihazını seç → Kodu gir."
+                    "Diğer cihazda: Mesajlar → Arkadaşlar ve cihazlar → Yeni cihaz eşleştir → “Başka cihazın kodunu gir” → “{benim_adim}”."
                 );
                 if let Some(u) = uyari {
                     yazi = format!("{u}\n\n{yazi}");
@@ -889,6 +940,14 @@ impl Cihazlar {
                 v.set_katman_baslik(baslik.as_str().into());
                 v.set_katman_yazi(yazi.as_str().into());
             }
+            Katman::CihazSec { liste, secim } => {
+                v.set_katman(7);
+                v.set_katman_baslik("HANGİ CİHAZ?".into());
+                v.set_katman_yazi("Kodu gösteren cihazı seç:".into());
+                let adlar: Vec<SharedString> = liste.iter().map(|id| self.yakin_adi(id).into()).collect();
+                v.set_secim_listesi(ModelRc::new(VecModel::from(adlar)));
+                v.set_secenek(*secim as i32);
+            }
         }
 
         self.sohbet_listesini_kur(p);
@@ -908,7 +967,8 @@ impl Cihazlar {
                 }
             }
             Eylem::Kaldir => "Eşleşmeyi kaldır".into(),
-            Eylem::KoduGoster => "Kodu göster".into(),
+            Eylem::KoduGoster => "Bu cihazda kod göster".into(),
+            Eylem::KodGirmeyeBasla => "Başka cihazın kodunu gir".into(),
             Eylem::KoduGir => "Kodu gir".into(),
         }
     }
@@ -928,8 +988,11 @@ impl Cihazlar {
             Some(Satir::YeniEslesme) => (
                 "Yeni cihaz eşleştir".into(),
                 format!(
-                    "Bu cihazda 6 haneli bir kod gösterilir (2 dakika geçerli).\n\n\
-                     Diğer cihazda: Arkadaşlar ve cihazlar → Yakında listesinden “{benim_adim}” cihazını seç → Kodu gir.\n\n\
+                    "İki cihazı eşleştirmek için birinde kod gösterilir, öbüründe o kod girilir.\n\n\
+                     • Bu cihazda kod göster: 6 haneli kod çıkar (2 dakika geçerli).\n\
+                     • Başka cihazın kodunu gir: öbür cihazda “Bu cihazda kod göster”e bastıktan sonra bunu seç, \
+                     ekranındaki kodu buraya yaz.\n\n\
+                     Bu cihaz diğerlerinde “{benim_adim}” adıyla görünür.\n\
                      Kod ağda hiçbir zaman açık gönderilmez. 3 yanlış denemeden sonra iptal olur."
                 ),
             ),

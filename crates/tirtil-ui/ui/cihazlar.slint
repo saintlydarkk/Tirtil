@@ -93,6 +93,7 @@ export global CihazVeri {
     in-out property <int> hane-secim;
     in-out property <bool> bekliyor;
     in-out property <int> secenek;
+    in-out property <[string]> secim-listesi;
     in-out property <string> takma-ad;
     callback satir-tikla(int);
     callback eylem-tikla(int);
@@ -325,6 +326,26 @@ export component CihazlarBolumu inherits Rectangle {
                 }
 
                 // 5: onay
+                // 7: hangi cihaz?
+                if CihazVeri.katman == 7 : VerticalLayout {
+                    spacing: 4px;
+                    for ad[i] in CihazVeri.secim-listesi : Rectangle {
+                        height: 40px;
+                        border-radius: 8px;
+                        background: i == CihazVeri.secenek ? Tema.cizgi : #FFFFFF08;
+                        border-width: i == CihazVeri.secenek ? 1px : 0px;
+                        border-color: Tema.vurgu;
+                        Text {
+                            x: 14px;
+                            height: parent.height;
+                            text: (i == CihazVeri.secenek ? "▶ " : "   ") + ad;
+                            color: Tema.yazi;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { CihazVeri.secenek-tikla(i); } }
+                    }
+                }
                 if CihazVeri.katman == 5 : IkiSecenek {
                     sol: "Vazgeç";
                     sag: "Evet, kaldır";
